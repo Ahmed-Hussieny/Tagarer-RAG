@@ -47,6 +47,8 @@ services:
     image: ghcr.io/zaklr/backend:${TAG:-latest}
     container_name: tagarer-backend
     env_file: .env
+    volumes:
+      - ./storage:/app/storage
     environment:
       # Fail-closed: JWT secret and other prod guards are enforced at startup.
       ENVIRONMENT: production
