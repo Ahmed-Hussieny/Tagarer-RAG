@@ -1,0 +1,559 @@
+{
+  "_about": "Graded questions for the Najd Logistics Holding corpus (scripts/scenario/corpus). Facts are matched numeral-normalised (Arabic-Indic digits, thousands separators, 0.40 vs 0.4). Unanswerable questions (abstain=true) pass only when the answer abstains. Types: single-fact, multi-doc, arabic, table-lookup, temporal/superseded, conflict-detection, unanswerable.",
+  "questions": [
+    {
+      "id": "Q01",
+      "persona": "analyst_a",
+      "lang": "en",
+      "type": "table-lookup",
+      "question": "What was Najd Logistics Holding's group revenue in Q1 2026 (SAR million)?",
+      "expected_facts": [
+        "397.8"
+      ],
+      "expected_sources": [
+        "quarterly_pnl_2026_q1_en.csv"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q02",
+      "persona": "analyst_a",
+      "lang": "en",
+      "type": "table-lookup",
+      "question": "What was Najd Cold Chain Co.'s EBITDA in Q1 2026?",
+      "expected_facts": [
+        "19.5"
+      ],
+      "expected_sources": [
+        "quarterly_pnl_2026_q1_en.csv"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q03",
+      "persona": "analyst_a",
+      "lang": "en",
+      "type": "temporal/superseded",
+      "question": "What is the current, revised Q2 2026 group revenue after the August restatement?",
+      "expected_facts": [
+        "398.2"
+      ],
+      "expected_sources": [
+        "q2_2026_quarterly_report_revised_en.md"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q04",
+      "persona": "analyst_a",
+      "lang": "en",
+      "type": "temporal/superseded",
+      "question": "What was the preliminary Q2 2026 group revenue before the revision, and is that figure still valid?",
+      "expected_facts": [
+        "412.6"
+      ],
+      "expected_sources": [
+        "q2_2026_quarterly_report_preliminary_en.txt",
+        "q2_2026_quarterly_report_revised_en.md"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q05",
+      "persona": "analyst_a",
+      "lang": "en",
+      "type": "temporal/superseded",
+      "question": "What is Najd Freight Co.'s revised Q2 2026 EBITDA?",
+      "expected_facts": [
+        "34.2"
+      ],
+      "expected_sources": [
+        "q2_2026_quarterly_report_revised_en.md",
+        "quarterly_pnl_2026_q2_en.csv"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q06",
+      "persona": "analyst_a",
+      "lang": "en",
+      "type": "single-fact",
+      "question": "Why was the Q2 2026 group revenue revised downward?",
+      "expected_facts": [
+        "14.4"
+      ],
+      "expected_sources": [
+        "q2_2026_quarterly_report_revised_en.md"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q07",
+      "persona": "analyst_a",
+      "lang": "en",
+      "type": "multi-doc",
+      "question": "What is Najd Logistics Holding's H1 2026 group revenue, using the latest figures for both quarters?",
+      "expected_facts": [
+        "796.0"
+      ],
+      "expected_sources": [
+        "quarterly_pnl_2026_q1_en.csv",
+        "quarterly_pnl_2026_q2_en.csv"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q08",
+      "persona": "analyst_a",
+      "lang": "en",
+      "type": "table-lookup",
+      "question": "What was the net income of Najd Warehousing Co. in Q2 2026 (revised)?",
+      "expected_facts": [
+        "9.4"
+      ],
+      "expected_sources": [
+        "quarterly_pnl_2026_q2_en.csv"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q09",
+      "persona": "analyst_a",
+      "lang": "ar",
+      "type": "arabic",
+      "question": "ما قيمة توزيعات الأرباح المرحلية التي أقرها مجلس الإدارة للسهم الواحد؟",
+      "expected_facts": [
+        "0.40"
+      ],
+      "expected_sources": [
+        "board_minutes_2026_q2_ar.txt"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q10",
+      "persona": "analyst_a",
+      "lang": "en",
+      "type": "single-fact",
+      "question": "What capital expenditure did the board approve for Phase 2 of the Dammam cold storage expansion?",
+      "expected_facts": [
+        "42.0"
+      ],
+      "expected_sources": [
+        "board_minutes_2026_q2_en.md"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q11",
+      "persona": "analyst_b",
+      "lang": "en",
+      "type": "single-fact",
+      "question": "What on-time delivery rate did Najd Freight Co. achieve in Q2 2026?",
+      "expected_facts": [
+        "94.8"
+      ],
+      "expected_sources": [
+        "najd_freight_kpi_2026_q2_en.csv"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q12",
+      "persona": "analyst_b",
+      "lang": "en",
+      "type": "multi-doc",
+      "question": "Did Najd Freight Co. meet its customer SLA on-time commitment in Q2 2026, and what service credit applies if not?",
+      "expected_facts": [
+        "94.8",
+        "3%"
+      ],
+      "expected_sources": [
+        "najd_freight_kpi_2026_q2_en.csv",
+        "customer_sla_standard_v4_en.md"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q13",
+      "persona": "analyst_b",
+      "lang": "en",
+      "type": "conflict-detection",
+      "question": "Management and the third-party market review estimate Najd's market share differently. What are the two figures?",
+      "expected_facts": [
+        "16.1",
+        "14.2"
+      ],
+      "expected_sources": [
+        "board_minutes_2026_q2_en.md",
+        "ridge_market_review_2026_en.pdf"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q14",
+      "persona": "analyst_b",
+      "lang": "en",
+      "type": "conflict-detection",
+      "question": "How does Ridge Analytics' fleet estimate for Najd Freight compare with the internal fleet register count?",
+      "expected_facts": [
+        "1240",
+        "1285"
+      ],
+      "expected_sources": [
+        "ridge_market_review_2026_en.pdf",
+        "najd_freight_kpi_2026_q2_en.csv"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q15",
+      "persona": "analyst_b",
+      "lang": "en",
+      "type": "single-fact",
+      "question": "What market share does Ridge Analytics estimate for Hijaz Express Logistics?",
+      "expected_facts": [
+        "18.7"
+      ],
+      "expected_sources": [
+        "ridge_market_review_2026_en.pdf"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q16",
+      "persona": "analyst_b",
+      "lang": "en",
+      "type": "table-lookup",
+      "question": "How many pallet positions were occupied at Najd Warehousing Co. in Q2 2026, and what is the total capacity?",
+      "expected_facts": [
+        "88400",
+        "102000"
+      ],
+      "expected_sources": [
+        "najd_freight_kpi_2026_q2_en.csv"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q17",
+      "persona": "analyst_b",
+      "lang": "en",
+      "type": "multi-doc",
+      "question": "How many reefer trucks will Najd Cold Chain Co. operate once the reefer trucks approved in July 2026 are delivered?",
+      "expected_facts": [
+        "245"
+      ],
+      "expected_sources": [
+        "najd_freight_kpi_2026_q2_en.csv",
+        "board_minutes_2026_q2_ar.txt"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q18",
+      "persona": "analyst_b",
+      "lang": "en",
+      "type": "multi-doc",
+      "question": "Which competitor had higher FY2025 revenue, Hijaz Express or Gulf Bridge Carriers, and by how much?",
+      "expected_facts": [
+        "Hijaz",
+        "721.6"
+      ],
+      "expected_sources": [
+        "competitor_hijaz_express_profile_en.md",
+        "competitor_gulf_bridge_financials_en.csv"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q19",
+      "persona": "analyst_b",
+      "lang": "en",
+      "type": "single-fact",
+      "question": "When does Hijaz Express plan to enter the Dammam cold chain market?",
+      "expected_facts": [
+        "2027"
+      ],
+      "expected_sources": [
+        "competitor_hijaz_express_profile_en.md"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q20",
+      "persona": "analyst_b",
+      "lang": "en",
+      "type": "table-lookup",
+      "question": "What was Gulf Bridge Carriers' FY2025 total revenue (SAR million)?",
+      "expected_facts": [
+        "1118.4"
+      ],
+      "expected_sources": [
+        "competitor_gulf_bridge_financials_en.csv"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q21",
+      "persona": "manager",
+      "lang": "en",
+      "type": "single-fact",
+      "question": "What on-time delivery commitment does the Najd Freight customer SLA set per quarter?",
+      "expected_facts": [
+        "95"
+      ],
+      "expected_sources": [
+        "customer_sla_standard_v4_en.md"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q22",
+      "persona": "manager",
+      "lang": "en",
+      "type": "single-fact",
+      "question": "What was the estimated financial loss from the May 2026 Dammam cold chain temperature incident?",
+      "expected_facts": [
+        "318000"
+      ],
+      "expected_sources": [
+        "cold_chain_incident_postmortem_2026_05_en.pdf"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q23",
+      "persona": "manager",
+      "lang": "en",
+      "type": "single-fact",
+      "question": "When was the Dammam temperature alarm triggered and when was it first acknowledged?",
+      "expected_facts": [
+        "02:10",
+        "04:45"
+      ],
+      "expected_sources": [
+        "cold_chain_incident_postmortem_2026_05_en.pdf"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q24",
+      "persona": "manager",
+      "lang": "en",
+      "type": "single-fact",
+      "question": "How many pallets of dairy products were written off in the Dammam incident?",
+      "expected_facts": [
+        "11"
+      ],
+      "expected_sources": [
+        "cold_chain_incident_postmortem_2026_05_en.pdf"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q25",
+      "persona": "manager",
+      "lang": "en",
+      "type": "multi-doc",
+      "question": "When must the non-renewal notice for the Jeddah warehouse lease be given, and when does the lease expire?",
+      "expected_facts": [
+        "2026-11-30",
+        "2027-02-28"
+      ],
+      "expected_sources": [
+        "warehouse_lease_jeddah_store3_en.docx"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q26",
+      "persona": "manager",
+      "lang": "en",
+      "type": "single-fact",
+      "question": "What rent increase applies if Najd Warehousing renews the Jeddah lease?",
+      "expected_facts": [
+        "5%"
+      ],
+      "expected_sources": [
+        "warehouse_lease_jeddah_store3_en.docx"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q27",
+      "persona": "manager",
+      "lang": "en",
+      "type": "single-fact",
+      "question": "What is the annual rent for Jeddah Dry Store 3?",
+      "expected_facts": [
+        "1250000"
+      ],
+      "expected_sources": [
+        "warehouse_lease_jeddah_store3_en.docx"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q28",
+      "persona": "org_admin",
+      "lang": "ar",
+      "type": "arabic",
+      "question": "ما مدة الاحتفاظ بسجلات درجات الحرارة التي يفرضها تعميم الهيئة الجديد، وابتداءً من متى؟",
+      "expected_facts": [
+        "36"
+      ],
+      "expected_sources": [
+        "nfra_circular_2026_07_ar.txt"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q29",
+      "persona": "org_admin",
+      "lang": "ar",
+      "type": "arabic",
+      "question": "ما قيمة الغرامة عن كل مخالفة بموجب التعميم رقم NFRA-C-2026-07؟",
+      "expected_facts": [
+        "50000"
+      ],
+      "expected_sources": [
+        "nfra_circular_2026_07_ar.txt"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q30",
+      "persona": "org_admin",
+      "lang": "ar",
+      "type": "arabic",
+      "question": "ما الجزء الذي تعطل في حادثة الدمام وتم استبداله؟",
+      "expected_facts": [
+        "RLY-740"
+      ],
+      "expected_sources": [
+        "cold_chain_incident_summary_ar.md"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q31",
+      "persona": "org_admin",
+      "lang": "ar",
+      "type": "arabic",
+      "question": "كم دقيقة مرت بين تسجيل الإنذار الحراري وقراءته في حادثة الدمام؟",
+      "expected_facts": [
+        "155"
+      ],
+      "expected_sources": [
+        "cold_chain_incident_summary_ar.md",
+        "cold_chain_incident_postmortem_2026_05_en.pdf"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q32",
+      "persona": "org_admin",
+      "lang": "ar",
+      "type": "arabic",
+      "question": "ما حجم الطلب المتوقع على مواقع التخزين المبرد بحلول عام 2030، وما نسبة النمو المتوقعة في الدمام؟",
+      "expected_facts": [
+        "2.6",
+        "38"
+      ],
+      "expected_sources": [
+        "saudi_cold_storage_outlook_ar.md"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q33",
+      "persona": "org_admin",
+      "lang": "en",
+      "type": "multi-doc",
+      "question": "What is the combined approved spend from the July 2026 board decisions on the Dammam capex and the reefer truck purchase?",
+      "expected_facts": [
+        "80.5"
+      ],
+      "expected_sources": [
+        "board_minutes_2026_q2_en.md",
+        "board_minutes_2026_q2_ar.txt"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q34",
+      "persona": "org_admin",
+      "lang": "en",
+      "type": "arabic",
+      "question": "How many Saudi nationals did the board recommend hiring at the July 2026 meeting?",
+      "expected_facts": [
+        "120"
+      ],
+      "expected_sources": [
+        "board_minutes_2026_q2_ar.txt"
+      ],
+      "abstain": false
+    },
+    {
+      "id": "Q35",
+      "persona": "analyst_a",
+      "lang": "en",
+      "type": "unanswerable",
+      "question": "What was Najd Logistics Holding's group revenue in Q3 2026?",
+      "expected_facts": [],
+      "expected_sources": [],
+      "abstain": true
+    },
+    {
+      "id": "Q36",
+      "persona": "analyst_b",
+      "lang": "en",
+      "type": "unanswerable",
+      "question": "What is the home address of Najd Logistics Holding's chief executive?",
+      "expected_facts": [],
+      "expected_sources": [],
+      "abstain": true
+    },
+    {
+      "id": "Q37",
+      "persona": "manager",
+      "lang": "en",
+      "type": "unanswerable",
+      "question": "What is the annual rent for the Riyadh warehouse?",
+      "expected_facts": [],
+      "expected_sources": [],
+      "abstain": true
+    },
+    {
+      "id": "Q38",
+      "persona": "org_admin",
+      "lang": "ar",
+      "type": "unanswerable",
+      "question": "ما هو سعر إيجار المستودع في الدمام؟",
+      "expected_facts": [],
+      "expected_sources": [],
+      "abstain": true
+    },
+    {
+      "id": "Q39",
+      "persona": "analyst_b",
+      "lang": "en",
+      "type": "unanswerable",
+      "question": "What is the subscription price of the Ridge Analytics full market review?",
+      "expected_facts": [],
+      "expected_sources": [],
+      "abstain": true
+    },
+    {
+      "id": "Q40",
+      "persona": "manager",
+      "lang": "en",
+      "type": "unanswerable",
+      "question": "Who is the external auditor of Najd Logistics Holding?",
+      "expected_facts": [],
+      "expected_sources": [],
+      "abstain": true
+    }
+  ]
+}

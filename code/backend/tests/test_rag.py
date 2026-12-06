@@ -1,0 +1,271 @@
+"""Tests for the RAG pipeline: context assembly, prompt building, citations, snippets."""
+
+from __future__ import annotations
+
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+from app.core.rag import (
+    CITATION_PATTERN,
+    SYSTEM_PROMPT,
+    Context,
+    assemble_context,
+    build_rag_prompt,
+    extract_citations,
+    generate_snippet,
+    rag_query,
+)
+
+# ---------------------------------------------------------------------------
+# Fixtures
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def mock_results() -> list[dict[str, Any]]:
+    return [
+        {
+            "text": "The company revenue grew by 15% in Q3 2024, driven by strong sales in the Middle East region.",
+            "document_id": "doc-001",
+            "chunk_index": 0,
+            "score": 0.92,
+            "language": "en",
+        },
+        {
+            "text": "Operating expenses decreased by 8% compared to the previous year due to cost optimization initiatives.",
+            "document_id": "doc-001",
+            "chunk_index": 1,
+            "score": 0.85,
+            "language": "en",
+        },
+        {
+            "text": "The board approved a $500M share buyback program to be executed over the next 12 months.",
+            "document_id": "doc-002",
+            "chunk_index": 0,
+            "score": 0.78,
+            "language": "en",
+        },
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Task 12: assemble_context
+# ---------------------------------------------------------------------------
+
+
+class TestAssembleContext:
+    def test_empty_results(self):
+        context, ctxs = assemble_context([])
+        assert context == ""
+        assert ctxs == []
+
+    def test_basic_context(self, mock_results):
+        context, ctxs = assemble_context(mock_results)
+        assert "[Doc 1, Chunk 0]" in context
+        assert "[Doc 2, Chunk 1]" in context
+        assert "revenue grew" in context
+        assert len(ctxs) == 3
+
+    def test_context_metadata(self, mock_results):
+        context, ctxs = assemble_context(mock_results)
+        assert ctxs[0].document_id == "doc-001"
+        assert ctxs[0].chunk_index == 0
+        assert ctxs[0].score == 0.92
+        assert ctxs[1].document_id == "doc-001"
+        assert ctxs[1].chunk_index == 1
+
+    def test_context_max_tokens(self, mock_results):
+        context, ctxs = assemble_context(mock_results, max_tokens=50)
+        assert len(context) < 500
+        assert len(ctxs) <= 3
+
+    def test_context_no_text_results(self):
+        results = [{"document_id": "x", "chunk_index": 0, "score": 0.5, "text": ""}]
+        context, ctxs = assemble_context(results)
+        assert context == ""
+        assert ctxs == []
+
+
+# ---------------------------------------------------------------------------
+# Task 12, 13: build_rag_prompt
+# ---------------------------------------------------------------------------
+
+
+class TestBuildRagPrompt:
+    def test_basic_prompt_structure(self, mock_results):
+        context, ctxs = assemble_context(mock_results)
+        messages = build_rag_prompt("What is the revenue growth?", context)
+        assert len(messages) == 2
+        assert messages[0]["role"] == "system"
+        assert messages[0]["content"] == SYSTEM_PROMPT
+        assert messages[1]["role"] == "user"
+        assert "What is the revenue growth?" in messages[1]["content"]
+        assert "[Doc 1" in messages[1]["content"]
+
+    def test_prompt_with_history(self, mock_results):
+        context, ctxs = assemble_context(mock_results[:1])
+        history = [
+            {"role": "user", "content": "Previous question"},
+            {"role": "assistant", "content": "Previous answer"},
+        ]
+        messages = build_rag_prompt("Follow-up question", context, history=history)
+        assert len(messages) == 4
+        assert messages[0]["role"] == "system"
+        assert messages[1]["role"] == "user"
+        assert messages[1]["content"] == "Previous question"
+        assert messages[2]["role"] == "assistant"
+        assert messages[2]["content"] == "Previous answer"
+        assert messages[3]["role"] == "user"
+
+    def test_prompt_empty_context(self):
+        messages = build_rag_prompt("Test query", "")
+        assert len(messages) == 2
+        assert "No relevant context" in messages[1]["content"]
+
+
+# ---------------------------------------------------------------------------
+# Task 15: generate_snippet
+# ---------------------------------------------------------------------------
+
+
+class TestGenerateSnippet:
+    def test_basic_snippet(self):
+        text = "The company revenue grew by 15% in Q3 2024. This was driven by strong sales in the Middle East region. Operating costs remained stable."
+        snippet = generate_snippet(text, "revenue growth Q3")
+        assert "revenue" in snippet
+        assert len(snippet) <= 200
+
+    def test_short_text(self):
+        text = "Short text."
+        snippet = generate_snippet(text, "query")
+        assert snippet == "Short text."
+
+    def test_empty_text(self):
+        assert generate_snippet("", "query") == ""
+
+    def test_snippet_with_ellipsis(self):
+        text = (
+            "This is a very long text that should definitely be truncated because it exceeds "
+            "the maximum allowed character count for snippet preview. " * 20
+        )
+        snippet = generate_snippet(text, "long text", max_chars=100)
+        assert len(snippet) <= 100
+
+    def test_snippet_query_match(self):
+        text = "First sentence about unrelated topic. Second sentence discusses profit margins and growth. Third sentence is also irrelevant."
+        snippet = generate_snippet(text, "profit margins growth")
+        assert "profit margins" in snippet
+
+    def test_none_text(self):
+        assert generate_snippet(None, "query") == ""
+
+
+# ---------------------------------------------------------------------------
+# Task 14: extract_citations
+# ---------------------------------------------------------------------------
+
+
+class TestExtractCitations:
+    def test_extract_basic_citations(self):
+        answer = "The revenue grew by 15% in Q3 [Doc 1]. Operating expenses decreased [Doc 2]."
+        sources = [
+            Context(text="revenue data", document_id="doc-001", chunk_index=0, score=0.9),
+            Context(text="expense data", document_id="doc-002", chunk_index=1, score=0.8),
+        ]
+        citations = extract_citations(answer, sources)
+        assert len(citations) == 2
+        assert citations[0].document_id == "doc-001"
+        assert citations[1].document_id == "doc-002"
+
+    def test_extract_no_citations(self):
+        answer = "The revenue grew without any citations."
+        sources = [Context(text="data", document_id="doc-001", chunk_index=0, score=0.9)]
+        citations = extract_citations(answer, sources)
+        assert citations == []
+
+    def test_extract_out_of_range(self):
+        answer = "Some claim [Doc 99] is referenced."
+        sources = [Context(text="data", document_id="doc-001", chunk_index=0, score=0.9)]
+        citations = extract_citations(answer, sources)
+        assert citations == []
+
+    def test_extract_duplicates(self):
+        answer = "First mention [Doc 1]. Second mention [Doc 1]."
+        sources = [Context(text="data", document_id="doc-001", chunk_index=0, score=0.9)]
+        citations = extract_citations(answer, sources)
+        assert len(citations) == 1  # deduplicated
+
+    def test_empty_answer(self):
+        assert extract_citations("", []) == []
+
+    def test_citation_pattern(self):
+        assert CITATION_PATTERN.findall("[Doc 1]") == [("1", "")]
+        assert CITATION_PATTERN.findall("[Doc 2, Chunk 5]") == [("2", "5")]
+        assert CITATION_PATTERN.findall("No citation here") == []
+
+
+# ---------------------------------------------------------------------------
+# Task 12: rag_query integration (mocked)
+# ---------------------------------------------------------------------------
+
+
+class TestRagQuery:
+    async def test_empty_query(self):
+        result = await rag_query("")
+        assert result["answer"] == "Please provide a query."
+        assert result["sources"] == []
+
+    async def test_rag_query_error_propagates(self, monkeypatch):
+        """Search failures propagate so the API layer can map them (nothing is charged)."""
+
+        async def mock_search(*args, **kwargs):
+            raise Exception("search backend not available")
+
+        monkeypatch.setattr("app.core.rag.hybrid_search", mock_search)
+
+        with pytest.raises(Exception, match="search backend not available"):
+            await rag_query("test query", use_hybrid=True)
+
+    async def test_rag_query_with_mocked_search(self, monkeypatch):
+        """Test full rag_query with mocked search returning data."""
+
+        async def mock_search(*args, **kwargs):
+            return [
+                {
+                    "text": "Paris is the capital of France with a population of 2.1 million.",
+                    "document_id": "doc-france",
+                    "chunk_index": 0,
+                    "score": 0.95,
+                    "language": "en",
+                },
+                {
+                    "text": "France is located in Western Europe and borders several countries.",
+                    "document_id": "doc-france",
+                    "chunk_index": 1,
+                    "score": 0.82,
+                    "language": "en",
+                },
+            ]
+
+        monkeypatch.setattr("app.core.rag.hybrid_search", mock_search)
+
+        # Mock the LLM call within generate_answer via create_llm factory
+        def mock_create_llm(**kwargs):
+            mock_llm = MagicMock()
+            mock_llm.chat.return_value = {
+                "content": "Paris is the capital of France [Doc 1].",
+                "model": "test-model",
+                "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110},
+            }
+            return mock_llm
+
+        monkeypatch.setattr("app.core.rag.create_llm", mock_create_llm)
+
+        result = await rag_query("What is the capital of France?", use_hybrid=True)
+        assert result["answer"] == "Paris is the capital of France [Doc 1]."
+        assert result["language"] == "en"
+        assert len(result["all_contexts"]) == 2
+        assert result["all_contexts"][0]["document_id"] == "doc-france"
+        assert result["all_contexts"][1]["chunk_index"] == 1

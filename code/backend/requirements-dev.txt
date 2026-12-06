@@ -1,0 +1,11 @@
+# Test / load-test tooling — NOT installed in the production image.
+-r requirements.txt
+
+pytest==9.0.3
+pytest-asyncio==1.4.0
+# PDF generation in tests (test_parsers fixture)
+reportlab==5.0.0
+# Load testing (repo-root locustfile.py)
+locust==2.44.1
+# Lint (CI and `make lint`; same version as the pre-commit hook)
+ruff==0.9.0

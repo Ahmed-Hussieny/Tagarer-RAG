@@ -1,0 +1,50 @@
+[project]
+name = "tagarer-backend"
+version = "0.1.0"
+description = "Tagarer AI Platform Backend"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.14",
+    "uvicorn[standard]>=0.31",
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+    "asyncpg>=0.30",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.5",
+    "PyJWT>=2.15.1",
+    "python-multipart>=0.0.18",
+    "boto3>=1.35",
+    "tiktoken>=0.8",
+    "redis>=5.2",
+    "httpx>=0.28",
+    "tenacity>=9.0",
+    "slowapi>=0.1.9",
+    "prometheus-fastapi-instrumentator>=7.0",
+    "sentry-sdk>=2.17",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "SIM", "ARG", "PTH", "PL"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+strict = false
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+asyncio_mode = "auto"
+markers = [
+    "slow: marks tests as slow",
+    "integration: marks tests as integration tests",
+]

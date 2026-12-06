@@ -1,0 +1,40 @@
+SAUDI TELECOMMUNICATIONS MARKET REPORT 2025
+=============================================
+
+Executive Summary
+-----------------
+The Saudi telecommunications market grew by 8.4% in 2025, reaching a total
+market value of SAR 92.5 billion. The Kingdom remains the largest telecom
+market in the Middle East and North Africa region, driven by 5G adoption,
+fixed broadband expansion, and enterprise digital services.
+
+Market Share
+------------
+STC Group (Saudi Telecom Company) holds the largest market share at 42.3%,
+followed by Mobily (Etihad Etisalat) at 28.7%, and Zain KSA at 19.5%. The
+remaining 9.5% is split among MVNOs and niche fixed-line operators.
+
+5G Rollout
+----------
+As of Q3 2025, Saudi Arabia has 47,000 active 5G base stations, covering
+88% of the population. STC alone operates 21,000 of these stations. The
+average 5G download speed reached 415 Mbps in Riyadh, compared to 380 Mbps
+in Jeddah and 350 Mbps in Dammam.
+
+Key Statistics
+--------------
+- Total mobile subscriptions: 58.2 million (penetration 161%)
+- Fixed broadband subscribers: 14.9 million
+- Data revenue: SAR 41.2 billion (44.6% of total market)
+- Enterprise ICT services: SAR 18.3 billion, growing 15.2% year-over-year
+- ARPU (average revenue per user): SAR 87 per month, up from SAR 79 in 2024
+
+Forecast
+--------
+The market is expected to grow to SAR 104 billion by 2027, a compound
+annual growth rate (CAGR) of 6.1%. Key growth drivers include IoT
+adoption, cloud services, and the Vision 2030 digital transformation
+initiatives. The regulator (CST) expects 92% population coverage of 5G
+by the end of 2026.
+
+For more details contact research@tagarer.ai or visit https://tagarer.ai/reports

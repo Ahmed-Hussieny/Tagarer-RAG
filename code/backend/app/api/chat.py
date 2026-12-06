@@ -1,0 +1,126 @@
+"""Chat API with per-session memory.
+
+Multi-turn RAG chat with Redis session memory. Responses carry
+`needs_human` when confidence is low or no retrieval evidence exists.
+The API stays stateless; any embeddable chat widget is owned by the main app.
+
+# Memory lives in Redis; follow-up questions use the RAG pipeline with that history.
+"""
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import ClaimsUser, get_current_user
+from app.core.chat_session import (
+    append_message,
+    get_history,
+    needs_human,
+    new_session_id,
+)
+from app.core.config import settings
+from app.core.credit_usage import deduct_query_credits, precheck_query_credits
+from app.core.database import get_db
+from app.core.llm import LLMBusyError
+from app.core.query_log import log_query
+from app.core.rag import compute_confidence, rag_query
+from app.core.rate_limiter import limiter
+
+router = APIRouter(prefix="/chat", tags=["chat"])
+
+
+class ChatIn(BaseModel):
+    message: str = Field(..., min_length=1, max_length=2000)
+    session_id: str | None = Field(None, description="Omit to start a new session")
+    top_k: int = Field(5, ge=1, le=20)
+
+
+@router.post(
+    "/ask",
+    summary="Multi-turn chat with session memory",
+    responses={
+        402: {"description": "Insufficient credits or usage limit reached"},
+        503: {"description": "LLM busy; retry after the Retry-After header"},
+    },
+)
+@limiter.limit("20/minute")
+async def ask(
+    request: Request,
+    payload: ChatIn,
+    current_user: ClaimsUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Answer with RAG + conversation history. Returns needs_human flag for
+    low-confidence / no-evidence turns (escalation to a human agent).
+
+    Charged per successful answer; the balance and usage limits are checked
+    before the LLM runs so an unfunded user cannot burn compute.
+    """
+    denied = await precheck_query_credits(current_user.id, settings.CREDIT_COST_PER_CHAT, db)
+    if denied:
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=denied)
+
+    # Sessions are namespaced by user so a session_id alone grants no access.
+    session_id = payload.session_id or new_session_id()
+    scoped_id = f"{current_user.id}:{session_id}"
+
+    history = get_history(scoped_id)
+
+    try:
+        result = await rag_query(
+            query=payload.message,
+            top_k=payload.top_k,
+            lang="auto",
+            history=history,
+            use_hybrid=True,
+            use_hyde=False,
+        )
+    except LLMBusyError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The model is busy. Please retry shortly.",
+            headers={"Retry-After": "5"},
+        )
+
+    success, error, meta = await deduct_query_credits(
+        user_id=current_user.id,
+        cost=settings.CREDIT_COST_PER_CHAT,
+        db=db,
+        action="chat",
+        description=f"Chat: {payload.message[:80]}...",
+    )
+    if not success:
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=error or "Insufficient credits")
+
+    answer = result.get("answer", "")
+    append_message(scoped_id, "user", payload.message)
+    append_message(scoped_id, "assistant", answer)
+
+    # Confidence from retrieval quality for the handoff decision
+    contexts = result.get("all_contexts", [])
+    confidence = compute_confidence(contexts)
+    handoff = needs_human(confidence)
+
+    # Log for analytics
+    await log_query(
+        user_id=current_user.id,
+        query_text=payload.message,
+        query_language="auto",
+        response_text=answer,
+        sources=result.get("sources", []),
+        confidence_score=confidence,
+        cost=settings.CREDIT_COST_PER_CHAT,
+        model_used=result.get("model"),
+        cache_hit=False,
+    )
+
+    return {
+        "session_id": session_id,
+        "answer": answer,
+        "sources": result.get("sources", []),
+        "confidence": confidence,
+        "needs_human": handoff,
+        "model": result.get("model"),
+        "credit_cost": settings.CREDIT_COST_PER_CHAT,
+        "balance_after": meta.get("balance_after", 0.0),
+    }

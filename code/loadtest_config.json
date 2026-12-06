@@ -1,0 +1,17 @@
+{
+    "host": "http://localhost:8000",
+    "users": 100,
+    "spawn_rate": 10,
+    "run_time_seconds": 120,
+    "targets": {
+        "p95_latency_ms": {
+            "/health": 100,
+            "/api/v1/search/": 3000,
+            "/api/v1/qa/ask": 5000,
+            "/api/v1/upload/": 10000
+        },
+        "error_rate_percent": {
+            "max": 5
+        }
+    }
+}

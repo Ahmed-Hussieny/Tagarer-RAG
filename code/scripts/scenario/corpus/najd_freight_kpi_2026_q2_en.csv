@@ -1,0 +1,10 @@
+entity,metric,unit,value,period
+Najd Freight Co.,heavy trucks operated (internal fleet register),count,1285,Q2 2026
+Najd Freight Co.,drivers employed,count,1410,Q2 2026
+Najd Freight Co.,on-time delivery rate,percent,94.8,Q2 2026
+Najd Freight Co.,cost per km,SAR,2.31,Q2 2026
+Najd Cold Chain Co.,reefer trucks,count,210,Q2 2026
+Najd Cold Chain Co.,on-time delivery rate,percent,96.2,Q2 2026
+Najd Warehousing Co.,occupied pallet positions,count,88400,Q2 2026
+Najd Warehousing Co.,total pallet capacity,count,102000,Q2 2026
+Najd Warehousing Co.,utilization,percent,86.7,Q2 2026

@@ -1,0 +1,219 @@
+"""Retrieval: vector (pgvector) + lexical (Postgres FTS) hybrid search.
+
+Single Postgres round-trip per leg. The vector leg uses cosine distance on
+the `document_chunks.embedding` column (HNSW-indexed); the lexical leg uses
+`ts_rank` over a `to_tsvector('simple', text)` GIN index. Results are fused
+with Reciprocal Rank Fusion (RRF) — cross-encoder-free, calibration-free.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections import defaultdict
+
+import sqlalchemy as sa
+
+from app.core.database import async_session
+from app.core.embeddings import generate_embedding
+from app.core.metrics import (
+    ERROR_COUNTER,
+    VECTOR_SEARCH_DURATION,
+    VECTOR_SEARCH_REQUESTS,
+)
+
+logger = logging.getLogger(__name__)
+
+RRF_K = 60  # standard RRF constant
+
+
+def _result_row_to_dict(row) -> dict:
+    return {
+        "text": row.text,
+        "document_id": row.document_id,
+        "chunk_index": row.chunk_index,
+        "score": float(row.score),
+        "language": row.language or "",
+        "token_count": row.token_count or 0,
+    }
+
+
+async def _vector_leg(
+    query_vector: list[float],
+    top_k: int,
+    lang_filter: str | None,
+    entity_filter: str | None,
+) -> list[dict]:
+    """KNN over document_chunks.embedding (cosine distance -> similarity)."""
+    start = time.time()
+    try:
+        async with async_session() as session:
+            sql = sa.text(
+                """
+                SELECT document_id, chunk_index, text, language, token_count,
+                       1 - (embedding <=> CAST(:vec AS vector)) AS score
+                FROM document_chunks
+                WHERE (CAST(:lang AS text) IS NULL OR language = :lang)
+                  AND (CAST(:entity AS text) IS NULL OR entities LIKE :entity_like)
+                ORDER BY embedding <=> CAST(:vec AS vector)
+                LIMIT :k
+                """
+            )
+            rows = (
+                await session.execute(
+                    sql,
+                    {
+                        "vec": str(query_vector),
+                        "lang": lang_filter,
+                        "entity": entity_filter,
+                        "entity_like": f"%{entity_filter}%" if entity_filter else None,
+                        "k": top_k,
+                    },
+                )
+            ).all()
+        results = [_result_row_to_dict(r) for r in rows]
+        VECTOR_SEARCH_DURATION.labels(search_type="vector").observe(time.time() - start)
+        VECTOR_SEARCH_REQUESTS.labels(search_type="vector", status="success").inc()
+        return results
+    except Exception as exc:
+        VECTOR_SEARCH_DURATION.labels(search_type="vector").observe(time.time() - start)
+        VECTOR_SEARCH_REQUESTS.labels(search_type="vector", status="error").inc()
+        ERROR_COUNTER.labels(endpoint="_vector_leg", error_type=type(exc).__name__).inc()
+        logger.error("pgvector search failed: %s", exc, exc_info=True)
+        raise
+
+
+async def _fts_leg(
+    query: str,
+    top_k: int,
+    lang_filter: str | None,
+) -> list[dict]:
+    """Lexical recall via Postgres full-text search with ts_rank scoring."""
+    start = time.time()
+    try:
+        async with async_session() as session:
+            sql = sa.text(
+                """
+                SELECT document_id, chunk_index, text, language, token_count,
+                       ts_rank(text_tsv, websearch_to_tsquery('simple', :q)) AS score
+                FROM document_chunks
+                WHERE text_tsv @@ websearch_to_tsquery('simple', :q)
+                  AND (CAST(:lang AS text) IS NULL OR language = :lang)
+                ORDER BY score DESC
+                LIMIT :k
+                """
+            )
+            rows = (
+                await session.execute(
+                    sql,
+                    # websearch_to_tsquery never raises on raw user input (punctuation,
+                    # quotes, operators); 'simple' matches the stored text_tsv column.
+                    {"q": query, "lang": lang_filter, "k": top_k},
+                )
+            ).all()
+        results = [_result_row_to_dict(r) for r in rows]
+        VECTOR_SEARCH_DURATION.labels(search_type="fts").observe(time.time() - start)
+        VECTOR_SEARCH_REQUESTS.labels(search_type="fts", status="success").inc()
+        return results
+    except Exception as exc:
+        VECTOR_SEARCH_DURATION.labels(search_type="fts").observe(time.time() - start)
+        VECTOR_SEARCH_REQUESTS.labels(search_type="fts", status="error").inc()
+        logger.warning("FTS leg failed (continuing vector-only): %s", exc)
+        return []
+
+
+async def search_documents(
+    query: str,
+    top_k: int = 10,
+    lang: str = "auto",
+    entity: str | None = None,
+) -> list[dict]:
+    """Vector-only search (simple mode)."""
+    if not query:
+        return []
+
+    search_lang = None
+    if lang in ("ar", "en"):
+        search_lang = lang
+
+    # generate_embedding is a blocking httpx call — off-load it or it stalls
+    # the event loop for every concurrent request (PERF-BLOCK-001).
+    query_vector = await asyncio.to_thread(generate_embedding, query)
+    return await _vector_leg(
+        query_vector=query_vector,
+        top_k=top_k,
+        lang_filter=search_lang,
+        entity_filter=entity,
+    )
+
+
+async def hybrid_search(
+    query: str,
+    top_k: int = 10,
+    lang: str = "auto",
+    entity: str | None = None,
+) -> list[dict]:
+    """Real hybrid search: pgvector KNN + Postgres FTS, fused via RRF.
+
+    The previous Qdrant-based hybrid never functioned (no sparse vector was
+    configured and the FTS call passed raw text to query_points); this one
+    actually runs both legs against Postgres.
+    """
+    start_time = time.time()
+
+    if not query:
+        return []
+
+    search_lang = None
+    if lang in ("ar", "en"):
+        search_lang = lang
+
+    # Arabic detection only drives the language filter now; Postgres 'simple'
+    # config + multilingual embeddings handle cross-lingual recall.
+    query_vector = await asyncio.to_thread(generate_embedding, query)
+
+    # Run both legs concurrently on separate connections
+    vector_task = asyncio.create_task(_vector_leg(query_vector, top_k * 2, search_lang, entity))
+    fts_task = asyncio.create_task(_fts_leg(query, top_k * 2, search_lang))
+    # return_exceptions: a dead FTS leg degrades to vector-only (and vice versa)
+    results = await asyncio.gather(vector_task, fts_task, return_exceptions=True)
+    vector_results = results[0] if not isinstance(results[0], BaseException) else []
+    fts_results = results[1] if not isinstance(results[1], BaseException) else []
+    if isinstance(results[0], BaseException):
+        logger.error("Vector leg failed: %s", results[0])
+
+    # Reciprocal Rank Fusion
+    scores: dict[str, float] = defaultdict(float)
+    results_map: dict[str, dict] = {}
+    # Real similarity per chunk, kept separate from the fused RRF rank score so
+    # downstream confidence stays a similarity signal, not a rank artifact.
+    real_scores: dict[str, float] = {}
+    # ts_rank is unbounded and not comparable to cosine, so normalize the
+    # lexical leg against its own best hit.
+    fts_top = max((r["score"] for r in fts_results), default=0.0)
+
+    for pos, res in enumerate(fts_results):
+        key = f"{res['document_id']}::{res['chunk_index']}"
+        scores[key] += 1.0 / (RRF_K + pos)
+        results_map.setdefault(key, res)
+        real_scores.setdefault(key, (res["score"] / fts_top) if fts_top else 0.0)
+
+    for pos, res in enumerate(vector_results):
+        key = f"{res['document_id']}::{res['chunk_index']}"
+        scores[key] += 1.0 / (RRF_K + pos)
+        results_map.setdefault(key, res)
+        real_scores[key] = res["score"]  # cosine similarity wins: calibrated 0..1
+
+    sorted_keys = sorted(scores, key=lambda k: scores[k], reverse=True)
+
+    output = []
+    for key in sorted_keys[:top_k]:
+        result = results_map[key].copy()
+        result["score"] = round(scores[key], 6)
+        result["retrieval_score"] = round(real_scores.get(key, 0.0), 6)
+        output.append(result)
+
+    VECTOR_SEARCH_DURATION.labels(search_type="hybrid").observe(time.time() - start_time)
+    VECTOR_SEARCH_REQUESTS.labels(search_type="hybrid", status="success").inc()
+    return output

@@ -1,0 +1,53 @@
+# Core
+# starlette 1.3.1 is the first release line clearing the pip-audit starlette
+# advisories; fastapi 0.143.0 accepts it. Tested: full suite green (306 passed).
+fastapi==0.143.0
+starlette==1.3.1
+uvicorn[standard]==0.31.0
+pydantic==2.9.0
+pydantic-settings==2.5.0
+
+# Database (pgvector extension runs inside Postgres; accessed via raw SQL — no client lib)
+sqlalchemy==2.0.35
+alembic==1.13.0
+asyncpg==0.30.0
+
+# Auth — stateless JWT verification only (tokens issued by the main Tagarer app)
+PyJWT==2.15.1
+python-multipart==0.0.32
+
+# LLM / AI
+# Ollama (dev) and OpenAI-compatible endpoints (prod) over HTTP via httpx+tenacity — no vendor SDK.
+# Token counting (used by nlp.py / rag.py)
+tiktoken==0.8.0
+
+# Redis / Cache (semantic cache)
+redis==5.2.0
+
+# Object storage (S3 mode, app/core/storage.py)
+boto3==1.43.23
+
+# Document Processing
+python-docx==1.1.2
+openpyxl==3.1.5
+# PDF text extraction (document_parser)
+pypdf>=5.0.0
+pdfplumber>=0.11.0
+
+# NLP
+pyarabic==0.6.15
+langdetect==1.0.9
+
+# Payments
+stripe==15.2.0
+
+# Rate Limiting
+slowapi==0.1.9
+
+# Monitoring
+sentry-sdk==2.17.0
+prometheus-fastapi-instrumentator==8.1.0
+
+# Utilities
+httpx==0.28.0
+tenacity==9.0.0

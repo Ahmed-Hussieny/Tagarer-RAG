@@ -1,0 +1,56 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+# Env files — keep secrets out of git (only the template is committed)
+.env
+.env.*
+!.env.example
+*.log
+node_modules/
+.next/
+.npm/
+coverage/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.db
+postgres-data/
+qdrant-data/
+redis-data/
+*.pid
+.DS_Store
+Thumbs.db
+
+# Debug logs / one-shot scripts
+*.err
+metrics_output.txt
+
+# Local vector store copies (Qdrant local mode)
+vector-store/
+backend/vector-store/
+
+# Local document storage
+backend/storage/
+
+# Client deliverable packages (rebuilt by delivery/build_deliverables.py)
+/deliverables/
+
+docs/second-doc.txt
+docs/third-doc.txt
+__pycache__/
+
+# LaTeX build artifacts
+*.aux
+*.fls
+*.fdb_latexmk
+*.out
+*.toc
+*.synctex.gz
+*.tsbuildinfo
+
+# Rendered demo videos (rebuild: cd demo/video && npm run render:en / render:ar)
+/Tagarer-AI-Demo-*.mp4

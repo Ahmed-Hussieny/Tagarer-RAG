@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ahmed Hussieny | Software Engineer</title>
+<meta name="description" content="Backend-focused full-stack engineer in Giza, Egypt. Node.js, TypeScript, React, Python, Elasticsearch, and production deployments.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Noto+Naskh+Arabic:wght@400;600&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4f6fb;--surface:#fff;--ink:#0f172a;--mute:#4b5870;--line:#d8deea;
+  --acc:#1d4ed8;--acc-ink:#fff;--hl:#fde68a;--ok:#16a34a;color-scheme:light;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b1020;--surface:#131a2e;--ink:#e8ecf8;--mute:#9aa7c4;--line:#263050;
+  --acc:#8aa4ff;--acc-ink:#0b1020;--hl:#6b5200;--ok:#4ade80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--surface:#131a2e;--ink:#e8ecf8;--mute:#9aa7c4;--line:#263050;
+  --acc:#8aa4ff;--acc-ink:#0b1020;--hl:#6b5200;--ok:#4ade80;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px);scroll-behavior:smooth}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 1.0625rem/1.65 "Source Sans 3",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--acc)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 1.25rem}
+h1,h2,h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.1;margin:0}
+h1{font-size:clamp(2.8rem,8vw,5rem);font-weight:800;letter-spacing:-.03em}
+h2{font-size:clamp(1.8rem,4vw,2.4rem);font-weight:700;letter-spacing:-.02em;margin-bottom:1.5rem}
+h3{font-size:1.45rem;font-weight:700;letter-spacing:-.01em}
+.top{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1.25rem 0}
+.top nav{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem}
+.top a{color:var(--mute);text-decoration:none;font-size:.95rem}
+.top a:hover{color:var(--ink)}
+.theme{font:inherit;font-size:.9rem;color:var(--mute);background:none;border:1px solid var(--line);border-radius:999px;padding:.3rem .85rem;cursor:pointer}
+.hero{display:grid;gap:2.5rem;padding:2rem 0 4rem;align-items:center}
+@media(min-width:900px){.hero{grid-template-columns:1.1fr .9fr}}
+.status{display:inline-flex;align-items:center;gap:.5rem;font-size:.95rem;color:var(--mute);margin:0 0 1.25rem}
+.status i{width:.6rem;height:.6rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 25%,transparent)}
+.role{font-size:1.3rem;margin:1rem 0 1.25rem;font-weight:600}
+.lead{color:var(--mute);font-size:1.15rem;max-width:32rem;margin:0 0 1.75rem}
+.btns{display:flex;flex-wrap:wrap;gap:.6rem}
+.btn{display:inline-block;background:var(--acc);color:var(--acc-ink);text-decoration:none;font-weight:600;padding:.75rem 1.25rem;border-radius:10px}
+.btn.alt{background:transparent;color:var(--acc);border:2px solid var(--acc);padding:.65rem 1.2rem}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1rem;box-shadow:0 18px 40px -22px rgba(15,23,42,.35)}
+.bar{display:flex;align-items:center;gap:.6rem;border:2px solid var(--line);border-radius:10px;padding:.55rem .8rem;direction:rtl;font:600 1.1rem "Noto Naskh Arabic",serif;min-height:2.9rem}
+.bar::after{content:"";width:2px;height:1.2em;background:var(--acc);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.res{margin-top:.75rem;display:grid;gap:.6rem}
+.hit{border:1px solid var(--line);border-radius:10px;padding:.65rem .8rem;opacity:0;transform:translateY(6px);transition:opacity .4s,transform .4s}
+.hit.on{opacity:1;transform:none}
+.hit b{font-size:.95rem}.hit small{color:var(--mute);margin-left:.5rem}
+.hit p{margin:.3rem 0 0;direction:rtl;font:400 1.05rem/1.7 "Noto Naskh Arabic",serif}
+mark{background:var(--hl);color:var(--ink);border-radius:3px;padding:0 .15rem}
+.cap{font-size:.85rem;color:var(--mute);margin:.75rem .25rem 0}
+section{padding:3.5rem 0;border-top:1px solid var(--line)}
+.filters{display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1rem}
+.filters button{font:inherit;font-size:.95rem;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:.35rem .95rem;cursor:pointer}
+.filters button[aria-pressed="true"]{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.proj{display:grid;gap:1.5rem 3rem;padding:2.25rem 0;border-bottom:1px solid var(--line)}
+.proj:last-of-type{border-bottom:0}
+@media(min-width:860px){.proj{grid-template-columns:1fr 1fr;align-items:center}.proj:nth-of-type(even) .vis{order:-1}}
+.proj p{margin:.6rem 0 0}.meta{color:var(--mute);font-size:.95rem}
+.tags{display:flex;flex-wrap:wrap;gap:.4rem;margin:1rem 0 0;padding:0;list-style:none}
+.tags li{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:.1rem .6rem;font-size:.9rem}
+.vis{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:1.1rem;min-height:11rem}
+.step{display:flex;gap:.8rem;align-items:flex-start;padding:.55rem 0}
+.step+.step{border-top:1px dashed var(--line)}
+.step i{flex:none;width:.8rem;height:.8rem;margin-top:.5rem;border-radius:50%;background:var(--acc)}
+.step span{color:var(--mute);font-size:.95rem;display:block}
+.msg{max-width:85%;padding:.55rem .85rem;border-radius:14px;margin:.45rem 0;font-size:.95rem;background:var(--bg);border:1px solid var(--line)}
+.msg.me{margin-left:auto;background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+svg text{fill:var(--ink);font:600 13px "Source Sans 3",system-ui,sans-serif}
+svg .box{fill:var(--bg);stroke:var(--line)}svg .net{fill:none;stroke:var(--acc);stroke-width:2;stroke-dasharray:6 5}
+.code{font:600 .9rem ui-monospace,Menlo,Consolas,monospace;color:var(--mute);line-height:1.9}
+ol.tl{list-style:none;margin:0;padding:0 0 0 1.5rem;border-left:2px solid var(--line)}
+ol.tl li{position:relative;padding:0 0 1.75rem}
+ol.tl li::before{content:"";position:absolute;left:calc(-1.5rem - 7px);top:.55rem;width:12px;height:12px;border-radius:50%;background:var(--acc);border:3px solid var(--bg)}
+.when{color:var(--mute);font-size:.95rem}
+.sk{display:grid;gap:1rem 3rem}@media(min-width:760px){.sk{grid-template-columns:1fr 1fr}}
+.sk h3{font-size:1.1rem;margin-bottom:.4rem}.sk p{margin:0;color:var(--mute)}
+.contact{text-align:left}.contact p{max-width:34rem;color:var(--mute)}
+footer{padding:2rem 0 3rem;color:var(--mute);font-size:.9rem;border-top:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){.hit{transition:none}.bar::after{animation:none}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <nav aria-label="Sections"><a href="#projects">Projects</a><a href="#experience">Experience</a><a href="#skills">Skills</a><a href="#contact">Contact</a></nav>
+    <button class="theme" id="theme" type="button">Switch theme</button>
+  </div>
+
+  <header class="hero">
+    <div>
+      <p class="status"><i></i>Open to backend and full-stack roles</p>
+      <h1>Ahmed Hussieny</h1>
+      <p class="role">Software engineer in Giza, Egypt</p>
+      <p class="lead">I build backends that keep working after launch: Arabic document search, online payments, real-time apps, and servers on air-gapped networks.</p>
+      <div class="btns">
+        <a class="btn" href="mailto:ahmedhuseeny1@gmail.com">Email me</a>
+        <a class="btn alt" href="https://github.com/Ahmed-Hussieny" rel="noopener">GitHub</a>
+        <a class="btn alt" href="https://www.linkedin.com/in/Ahmed-Hussieny" rel="noopener">LinkedIn</a>
+      </div>
+    </div>
+    <div>
+      <div class="panel" aria-label="Illustration of an Arabic document search">
+        <div class="bar" id="bar" lang="ar"></div>
+        <div class="res">
+          <div class="hit"><b>contracts-2024.pdf</b><small>pages 3, 7, 12</small><p lang="ar">مدة <mark>عقد الإيجار</mark> سنة واحدة قابلة للتجديد</p></div>
+          <div class="hit"><b>notes.txt</b><small>page 1</small><p lang="ar">تم توقيع <mark>عقد الإيجار</mark> في بداية الشهر</p></div>
+        </div>
+      </div>
+      <p class="cap">The kind of search I built for Tagarer. Sample data, not a real client’s files.</p>
+    </div>
+  </header>
+
+  <section id="projects">
+    <h2>Projects</h2>
+    <div class="filters" role="group" aria-label="Filter projects">
+      <button type="button" data-f="all" aria-pressed="true">All</button>
+      <button type="button" data-f="backend" aria-pressed="false">Backend</button>
+      <button type="button" data-f="search" aria-pressed="false">Search</button>
+      <button type="button" data-f="realtime" aria-pressed="false">Real-time</button>
+      <button type="button" data-f="infra" aria-pressed="false">Infrastructure</button>
+      <button type="button" data-f="desktop" aria-pressed="false">Desktop</button>
+    </div>
+
+    <article class="proj" data-t="backend search">
+      <div>
+        <h3>Tagarer, Arabic document search</h3>
+        <p>Clients search inside Arabic PDFs and text files and get the matching file, the page numbers, and a snippet of the text.</p>
+        <p>I built the Python OCR and indexing services, the Node.js backend, the React frontend, online payments, and the scheduled jobs.</p>
+        <ul class="tags"><li>React</li><li>TypeScript</li><li>Node.js</li><li>Python</li><li>Elasticsearch</li></ul>
+        <p class="meta"><a href="https://tagarer.com" rel="noopener">Visit tagarer.com</a></p>
+      </div>
+      <div class="vis">
+        <div class="step"><i></i><div><b>Upload</b><span>PDFs and text files from the client</span></div></div>
+        <div class="step"><i></i><div><b>Arabic OCR</b><span>Python service reads each page</span></div></div>
+        <div class="step"><i></i><div><b>Index</b><span>Text lands in Elasticsearch with page numbers</span></div></div>
+        <div class="step"><i></i><div><b>Search</b><span>File, pages, and snippet in one result</span></div></div>
+      </div>
+    </article>
+
+    <article class="proj" data-t="backend">
+      <div>
+        <h3>ArabADHD, therapy session booking</h3>
+        <p>Therapists and clients book sessions, and each booking is confirmed through an online payment.</p>
+        <p>Zoom meeting links are created automatically, and clients can also take lectures and tests on the platform.</p>
+        <ul class="tags"><li>Zoom API</li><li>Payments</li><li>Notifications</li></ul>
+      </div>
+      <div class="vis">
+        <div class="step"><i></i><div><b>Payment confirmed</b><span>The booking is locked in</span></div></div>
+        <div class="step"><i></i><div><b>Zoom link created</b><span>No manual setup for the therapist</span></div></div>
+        <div class="step"><i></i><div><b>Reminders sent</b><span>24 hours and 30 minutes before the session</span></div></div>
+      </div>
+    </article>
+
+    <article class="proj" data-t="infra backend">
+      <div>
+        <h3>Roll-call system and internal services</h3>
+        <p>A web-based daily roll-call system that tracks attendance for everyone in the unit, built during my military service.</p>
+        <p>I also ran internal email and fax on an isolated network, on VMware vCenter and ESXi with Veeam backups, Zabbix monitoring, and Wazuh for security.</p>
+        <ul class="tags"><li>VMware</li><li>Veeam</li><li>Zabbix</li><li>Wazuh</li><li>Linux</li></ul>
+        <p class="meta">It runs on a private network, so there is no public link.</p>
+      </div>
+      <div class="vis">
+        <svg viewBox="0 0 320 200" width="100%" role="img" aria-label="Diagram of services inside an isolated network">
+          <rect class="net" x="8" y="8" width="304" height="184" rx="12"/>
+          <text x="20" y="30">Isolated network, no internet</text>
+          <rect class="box" x="24" y="48" width="130" height="38" rx="8"/><text x="38" y="72">Roll-call web app</text>
+          <rect class="box" x="166" y="48" width="130" height="38" rx="8"/><text x="188" y="72">Mail and fax</text>
+          <rect class="box" x="24" y="100" width="272" height="38" rx="8"/><text x="38" y="124">VMware vCenter and ESXi</text>
+          <rect class="box" x="24" y="150" width="82" height="30" rx="8"/><text x="38" y="170">Veeam</text>
+          <rect class="box" x="119" y="150" width="82" height="30" rx="8"/><text x="130" y="170">Zabbix</text>
+          <rect class="box" x="214" y="150" width="82" height="30" rx="8"/><text x="230" y="170">Wazuh</text>
+        </svg>
+      </div>
+    </article>
+
+    <article class="proj" data-t="realtime">
+      <div>
+        <h3>Rescue Wheels, vehicle service app</h3>
+        <p>Emergency repair and maintenance reservations across desktop, web, and mobile, with real-time notifications.</p>
+        <ul class="tags"><li>Qt</li><li>React</li><li>React Native</li><li>Node.js</li><li>Socket.IO</li></ul>
+        <p class="meta">February to June 2024</p>
+      </div>
+      <div class="vis">
+        <div class="msg me">My car won’t start</div>
+        <div class="msg">Request received</div>
+        <div class="msg">A technician accepted your request</div>
+        <p class="cap">Illustrative messages</p>
+      </div>
+    </article>
+
+    <article class="proj" data-t="desktop backend">
+      <div>
+        <h3>Sports data tools at KoraStats</h3>
+        <p>Qt/C++ and QML desktop apps, including an OpenCV tool that identifies players in video, plus backend services in Go (Fiber) on ClickHouse, Cassandra, and MySQL.</p>
+        <ul class="tags"><li>C++</li><li>Qt</li><li>OpenCV</li><li>Go</li><li>ClickHouse</li></ul>
+        <p class="meta">2024</p>
+      </div>
+      <div class="vis code">
+        <div>desktop: Qt, C++, QML</div><div>vision: OpenCV player identification</div>
+        <div>backend: Go (Fiber) services</div><div>data: ClickHouse, Cassandra, MySQL</div>
+        <div>web: AngularJS and PHP</div>
+      </div>
+    </article>
+  </section>
+
+  <section id="experience">
+    <h2>Experience</h2>
+    <ol class="tl">
+      <li><div class="when">2025 to 2026</div><h3>Systems administrator and developer</h3><p>Egyptian Armed Forces (military service). Roll-call system, mail and fax services, virtual infrastructure, backups, and monitoring.</p></li>
+      <li><div class="when">2025</div><h3>Full-stack developer, freelance</h3><p>Web applications on the MERN stack, code reviews, and guidance on scalability and performance.</p></li>
+      <li><div class="when">2025</div><h3>Full-stack developer, Astro Tech</h3><p>Dynamic web applications on the MERN stack.</p></li>
+      <li><div class="when">2024</div><h3>Software developer, KoraStats</h3><p>Desktop and web applications and Go backend services.</p></li>
+      <li><div class="when">2019 to 2024</div><h3>B.Sc. in Computer Science, Cairo University</h3><p>ECPC 2023, ranked 82 of 223. Over 300 problems solved on Codeforces.</p></li>
+    </ol>
+  </section>
+
+  <section id="skills">
+    <h2>Skills</h2>
+    <div class="sk">
+      <div><h3>Languages</h3><p>JavaScript, TypeScript, Python, C#, PHP, Go, C++, SQL</p></div>
+      <div><h3>Backend</h3><p>Node.js, Express, NestJS, Laravel, FastAPI, ASP.NET MVC, REST, WebSockets</p></div>
+      <div><h3>Frontend</h3><p>React, Next.js, React Native, React Query</p></div>
+      <div><h3>Data</h3><p>PostgreSQL, SQL Server, MySQL, MongoDB, Elasticsearch, ClickHouse</p></div>
+      <div><h3>Operations</h3><p>Docker, Linux, Windows Server and IIS, VMware, Zabbix, Wazuh, Git</p></div>
+    </div>
+  </section>
+
+  <section id="contact" class="contact">
+    <h2>Let’s work together</h2>
+    <p>I’m open to backend and full-stack roles and to freelance projects. The quickest way to reach me is email.</p>
+    <div class="btns"><a class="btn" href="mailto:ahmedhuseeny1@gmail.com">ahmedhuseeny1@gmail.com</a><a class="btn alt" href="https://github.com/Ahmed-Hussieny" rel="noopener">GitHub</a><a class="btn alt" href="https://www.linkedin.com/in/Ahmed-Hussieny" rel="noopener">LinkedIn</a></div>
+  </section>
+  <footer>© 2026 Ahmed Hussieny</footer>
+</div>
+
+<script>
+(function(){
+  var bar=document.getElementById('bar'),hits=[].slice.call(document.querySelectorAll('.hit')),q='عقد الإيجار',reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function show(){hits.forEach(function(h,i){setTimeout(function(){h.classList.add('on')},reduce?0:i*350)})}
+  if(reduce){bar.textContent=q;show()}else{var i=0;(function t(){bar.textContent=q.slice(0,++i);if(i<q.length)setTimeout(t,110);else setTimeout(show,300)})()}
+  var items=[].slice.call(document.querySelectorAll('.proj')),btns=[].slice.call(document.querySelectorAll('.filters button'));
+  btns.forEach(function(b){b.addEventListener('click',function(){
+    var f=b.getAttribute('data-f');
+    btns.forEach(function(x){x.setAttribute('aria-pressed',x===b?'true':'false')});
+    items.forEach(function(el){el.style.display=(f==='all'||el.getAttribute('data-t').split(' ').indexOf(f)>-1)?'':'none'})
+  })});
+  var root=document.documentElement,tb=document.getElementById('theme');
+  tb.addEventListener('click',function(){
+    var dark=root.getAttribute('data-theme')?root.getAttribute('data-theme')==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+    root.setAttribute('data-theme',dark?'light':'dark')
+  });
+})();
+</script>
+</body>
+</html>

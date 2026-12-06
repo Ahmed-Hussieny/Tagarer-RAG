@@ -1,0 +1,20 @@
+# Normalize line endings across platforms (dev on Windows, CI/deploy on Linux)
+* text=auto
+
+# Explicitly LF for shell scripts, workflows, and config consumed on Linux
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.mjs text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+Dockerfile text eol=lf
+Makefile text eol=lf
+nginx.conf text eol=lf
+
+# Binary fixtures: never rewrite line endings
+*.pdf binary
+*.docx binary

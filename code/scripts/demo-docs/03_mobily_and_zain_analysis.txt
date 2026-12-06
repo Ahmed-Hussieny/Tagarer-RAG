@@ -1,0 +1,41 @@
+MOBILY AND ZAIN KSA — COMPETITOR ANALYSIS 2025
+==============================================
+
+Introduction
+------------
+This analysis covers the two main challengers to STC's dominance in the
+Saudi telecom market: Mobily (Etihad Etisalat) and Zain KSA. Both
+operators are investing heavily in 5G and enterprise services to close
+the gap with the market leader.
+
+Mobily (Etihad Etisalat)
+------------------------
+Mobily reported Q3 2025 revenues of SAR 5.1 billion, representing 28.7%
+market share. The operator's EBITDA margin reached 38.5%. Mobily added
+420,000 net new subscribers during the quarter, bringing its total base
+to 15.8 million. Data revenue now accounts for 49.3% of Mobily's total
+revenue. Mobily's ARPU is SAR 74 per month.
+
+Zain KSA
+--------
+Zain KSA generated Q3 2025 revenues of SAR 2.9 billion with 19.5% market
+share. The company reported net income of SAR 118 million, its third
+consecutive profitable quarter. Zain serves 11.4 million subscribers,
+of which 4.7 million are on 5G. The operator is expanding into fintech
+through its Zain Cash subsidiary, which has 2.1 million users.
+
+Network Comparison
+------------------
+Both challengers invested approximately SAR 1.2 billion in network
+infrastructure during Q3 2025. Average spectrum holding per operator
+stands at 120 MHz, with Zain holding the largest 5G spectrum position
+in the 3.5 GHz band at 100 MHz.
+
+Strategic Outlook
+-----------------
+Analysts expect the challengers to focus on enterprise solutions and
+fixed-wireless access (FWA) in 2026. FWA subscriptions across both
+operators reached 890,000 by October 2025. Competitive pressure on
+pricing continues, with blended ARPU declining 3.2% year-over-year.
+
+Prepared by: analysis@tagarer.ai | Full methodology available on request.

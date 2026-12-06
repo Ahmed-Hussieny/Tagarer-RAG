@@ -1,0 +1,24 @@
+# Docker build-context ignore rules
+**/.git
+**/.next
+**/node_modules
+**/__pycache__
+**/*.pyc
+**/.venv
+**/venv
+**/.env
+**/.env.*
+!**/.env.example
+**/*.log
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+backend/vector-store
+vector-store
+docs
+scripts
+prometheus.yml
+*.err
+locustfile.py
+loadtest_config.json
+Makefile

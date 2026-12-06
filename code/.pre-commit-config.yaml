@@ -1,0 +1,36 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.9.0
+    hooks:
+      # Match the project's functional gate (F-codes only) — the 611 cosmetic
+      # style findings (UP/B/I...) are documented as non-blocking debt.
+      - id: ruff
+        args: [--fix, --select, F]
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.14.0
+    hooks:
+      - id: mypy
+        # Same flags as the CI lint job (stub-less third-party deps are noise).
+        args: [--ignore-missing-imports, --disable-error-code=import-untyped]
+        files: ^backend/
+        additional_dependencies: [pydantic, sqlalchemy, fastapi, alembic]
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+        # k8s manifests are intentionally multi-document YAML (Deployment + Service + HPA)
+        args: [--multi]
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: check-merge-conflict
+      - id: detect-private-key
+
+  # poetry-check hook removed: project uses requirements.txt, and Poetry
+  # runs from the repo root where no pyproject.toml exists (it's in backend/).

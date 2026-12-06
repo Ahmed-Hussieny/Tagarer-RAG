@@ -1,0 +1,89 @@
+# =============================================================================
+# LOCAL DEV / TESTING — NOT a production deployment.
+# Production = docker-compose.prod.yml: a single backend container behind the
+# main Tagarer app's gateway.
+#
+#   docker compose -f docker-compose.dev.yml up -d
+#   # first run: pull models once —
+#   docker exec tagarer-ollama ollama pull nomic-embed-text
+#   docker exec tagarer-ollama ollama pull qwen2.5:1.5b-instruct
+# =============================================================================
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: tagarer-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tagarer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_DB: ${POSTGRES_DB:-tagarer}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tagarer}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: tagarer-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # Ollama: local AI provider for dev only (AI_PROVIDER=ollama).
+  ollama:
+    image: ollama/ollama:latest
+    container_name: tagarer-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: tagarer-backend
+    env_file: .env
+    environment:
+      # Set explicitly: the service defaults to production (fail-closed).
+      ENVIRONMENT: development
+      POSTGRES_HOST: postgres
+      REDIS_HOST: redis
+      OLLAMA_BASE_URL: http://ollama:11434
+      # Set to false for local load/stress runs (RATE_LIMIT_ENABLED=false).
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - ./uploads:/app/uploads
+      - ./storage:/app/storage
+      # Repo scripts (seed_demo, verify_demo, seed_corpus) — mounted read-only
+      # so E2E/load runs don't need docker cp.
+      - ./scripts:/app/scripts:ro
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+volumes:
+  postgres-data:
+  redis-data:
+  ollama-data:

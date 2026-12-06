@@ -1,0 +1,17 @@
+# Keep the backend image lean: never ship local artifacts, venvs or data
+.venv
+venv
+__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+.ruff_cache
+.mypy_cache
+tests
+storage
+vector-store
+*.err
+.env
+.env.*
+!**/.env.example
+alembic/versions/*.pyc
