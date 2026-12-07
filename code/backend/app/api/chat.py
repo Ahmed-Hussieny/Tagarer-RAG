@@ -74,6 +74,7 @@ async def ask(
             history=history,
             use_hybrid=True,
             use_hyde=False,
+            user_id=current_user.id,
         )
     except LLMBusyError:
         raise HTTPException(

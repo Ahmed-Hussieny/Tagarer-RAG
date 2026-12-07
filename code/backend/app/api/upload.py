@@ -5,7 +5,7 @@ import os
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ClaimsUser, get_current_user
+from app.api.deps import ClaimsUser, get_current_user, require_role
 from app.core.database import get_db
 from app.core.rate_limiter import limiter
 from app.core.storage import delete_file, upload_file
@@ -53,21 +53,14 @@ def _signature_ok(ext: str, content: bytes) -> bool:
     return True
 
 
-@router.post(
-    "/",
-    response_model=DocumentResponse,
-    status_code=status.HTTP_201_CREATED,
-    summary="Upload a document",
-    description="Upload a PDF, DOCX, or TXT file. Indexing runs as a background task. Rate limited to 10 requests per minute.",
-)
-@limiter.limit("10/minute")
-async def upload_document(
-    request: Request,
+async def _store_document(
+    file: UploadFile,
     background_tasks: BackgroundTasks,
-    file: UploadFile = File(...),
-    current_user: ClaimsUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
+    current_user: ClaimsUser,
+    db: AsyncSession,
+    *,
+    is_shared: bool,
+) -> DocumentResponse:
     if not file.filename:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No filename provided")
 
@@ -92,9 +85,9 @@ async def upload_document(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"File content does not match '{ext}'")
 
     s3_key = await asyncio.to_thread(upload_file, current_user.id, file.filename, io.BytesIO(content), TYPE_MAP[ext])
-
     doc = Document(
         user_id=current_user.id,
+        is_shared=is_shared,
         filename=s3_key,
         original_filename=file.filename,
         file_type=ext,
@@ -105,8 +98,6 @@ async def upload_document(
     db.add(doc)
     await db.commit()
     await db.refresh(doc)
-
-    # Trigger indexing (background task; runs after the response is sent)
     _trigger_indexing(background_tasks, str(doc.id), doc.s3_key, doc.original_filename)
 
     return DocumentResponse(
@@ -122,6 +113,42 @@ async def upload_document(
         language=doc.language,
         created_at=doc.created_at,
     )
+
+
+@router.post(
+    "/",
+    response_model=DocumentResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload a private document",
+    description="Upload a PDF, DOCX, or TXT document owned by the current user.",
+)
+@limiter.limit("10/minute")
+async def upload_document(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    current_user: ClaimsUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await _store_document(file, background_tasks, current_user, db, is_shared=False)
+
+
+@router.post(
+    "/shared",
+    response_model=DocumentResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload a shared reference document",
+    description="Upload a PDF, DOCX, or TXT document available to all users. Admin only.",
+)
+@limiter.limit("10/minute")
+async def upload_shared_document(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    current_user: ClaimsUser = Depends(require_role("admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    return await _store_document(file, background_tasks, current_user, db, is_shared=True)
 
 
 @router.delete(

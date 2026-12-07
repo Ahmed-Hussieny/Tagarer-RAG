@@ -46,7 +46,7 @@ async def _user_documents(db: AsyncSession, user_id: str, limit: int = TOP_DOCS_
     ]
 
 
-async def _popular_documents(db: AsyncSession, limit: int = TOP_DOCS_LIMIT) -> list[dict]:
+async def _popular_documents(db: AsyncSession, user_id: str, limit: int = TOP_DOCS_LIMIT) -> list[dict]:
     """Global popularity: docs most queried by all users in the last 7 days.
 
     `Query` has no `document_id` column — document references live in the
@@ -73,11 +73,21 @@ async def _popular_documents(db: AsyncSession, limit: int = TOP_DOCS_LIMIT) -> l
             doc_id = src.get("document_id") if isinstance(src, dict) else None
             if doc_id:
                 counts[doc_id] = counts.get(doc_id, 0) + 1
-    ranked = sorted(counts.items(), key=lambda kv: kv[1], reverse=True)[:limit]
-    return [{"document_id": doc_id, "title": doc_id, "score": cnt, "reason": "popular"} for doc_id, cnt in ranked]
+    if not counts:
+        return []
+    visible = await db.execute(
+        select(Document.id).where(
+            Document.id.in_(counts),
+            (Document.is_shared.is_(True)) | (Document.user_id == user_id),
+        )
+    )
+    visible_ids = {row[0] for row in visible.all()}
+    ranked = [(doc_id, count) for doc_id, count in counts.items() if doc_id in visible_ids]
+    ranked.sort(key=lambda item: item[1], reverse=True)
+    return [{"document_id": doc_id, "title": doc_id, "score": count, "reason": "popular"} for doc_id, count in ranked[:limit]]
 
 
-async def _content_based(query_texts: list[str], top_k: int = TOP_DOCS_LIMIT) -> list[dict]:
+async def _content_based(query_texts: list[str], user_id: str, top_k: int = TOP_DOCS_LIMIT) -> list[dict]:
     """Embed the user's queries, average into a profile, search the corpus."""
     import asyncio
 
@@ -88,7 +98,7 @@ async def _content_based(query_texts: list[str], top_k: int = TOP_DOCS_LIMIT) ->
         if not vectors:
             return []
         profile = [sum(v[i] for v in vectors) / len(vectors) for i in range(len(vectors[0]))]
-        results = await _vector_leg(query_vector=profile, top_k=top_k, lang_filter=None, entity_filter=None)
+        results = await _vector_leg(query_vector=profile, top_k=top_k, lang_filter=None, entity_filter=None, user_id=user_id)
     except Exception as exc:
         logger.warning("Content-based recommendation failed: %s", exc)
         return []
@@ -118,18 +128,18 @@ async def recommend_for_user(db: AsyncSession, user_id: str, top_k: int = TOP_DO
     if len(query_texts) < COLD_START_QUERY_THRESHOLD:
         # Cold start: own recent docs first, then global popularity
         own = await _user_documents(db, user_id)
-        popular = await _popular_documents(db, top_k - len(own))
+        popular = await _popular_documents(db, user_id, top_k - len(own))
         seen = {d["document_id"] for d in own}
         for d in popular:
             if d["document_id"] not in seen:
                 own.append(d)
         return own[:top_k]
 
-    content = await _content_based(query_texts, top_k=top_k)
+    content = await _content_based(query_texts, user_id, top_k=top_k)
     # Prefer content-based; pad with popular if short
     if len(content) < top_k:
         seen = {d["document_id"] for d in content}
-        for d in await _popular_documents(db, top_k):
+        for d in await _popular_documents(db, user_id, top_k):
             if d["document_id"] not in seen:
                 content.append(d)
                 if len(content) >= top_k:

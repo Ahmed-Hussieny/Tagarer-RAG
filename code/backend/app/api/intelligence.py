@@ -86,8 +86,12 @@ async def interactions(
     db: AsyncSession = Depends(get_db),
 ):
     """Record click/save/view/dwell so future searches can be reranked for the user."""
-    # The corpus is shared per deployment, so existence is the access check
-    exists = (await db.execute(select(Document.id).where(Document.id == payload.document_id))).scalar_one_or_none()
+    exists = (await db.execute(
+        select(Document.id).where(
+            Document.id == payload.document_id,
+            (Document.is_shared.is_(True)) | (Document.user_id == current_user.id),
+        )
+    )).scalar_one_or_none()
     if exists is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     ok = await log_interaction(

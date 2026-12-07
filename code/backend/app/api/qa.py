@@ -101,6 +101,7 @@ async def ask(
         "model": body.model,
         "use_hybrid": body.use_hybrid,
         "use_hyde": body.use_hyde,
+        "user_id": current_user.id,
     }
     use_cache = not body.history
     query_embedding, cached = None, None
@@ -126,6 +127,7 @@ async def ask(
                 use_hybrid=body.use_hybrid,
                 use_hyde=body.use_hyde,
                 model=body.model,
+                user_id=current_user.id,
             )
         except LLMBusyError:
             raise HTTPException(

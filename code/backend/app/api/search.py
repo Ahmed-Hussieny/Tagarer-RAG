@@ -67,9 +67,9 @@ async def search(
     # 1. Run search first (no credit charge if it fails)
     try:
         if mode == "hybrid":
-            results = await hybrid_search(query=q, top_k=top_k, lang=lang, entity=entity)
+            results = await hybrid_search(query=q, top_k=top_k, lang=lang, entity=entity, user_id=current_user.id)
         else:
-            results = await search_documents(query=q, top_k=top_k, lang=lang, entity=entity)
+            results = await search_documents(query=q, top_k=top_k, lang=lang, entity=entity, user_id=current_user.id)
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

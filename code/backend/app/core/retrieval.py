@@ -44,6 +44,7 @@ async def _vector_leg(
     top_k: int,
     lang_filter: str | None,
     entity_filter: str | None,
+    user_id: str | None,
 ) -> list[dict]:
     """KNN over document_chunks.embedding (cosine distance -> similarity)."""
     start = time.time()
@@ -51,11 +52,13 @@ async def _vector_leg(
         async with async_session() as session:
             sql = sa.text(
                 """
-                SELECT document_id, chunk_index, text, language, token_count,
-                       1 - (embedding <=> CAST(:vec AS vector)) AS score
-                FROM document_chunks
-                WHERE (CAST(:lang AS text) IS NULL OR language = :lang)
-                  AND (CAST(:entity AS text) IS NULL OR entities LIKE :entity_like)
+                SELECT chunks.document_id, chunks.chunk_index, chunks.text, chunks.language, chunks.token_count,
+                       1 - (chunks.embedding <=> CAST(:vec AS vector)) AS score
+                FROM document_chunks AS chunks
+                JOIN documents AS docs ON docs.id = chunks.document_id
+                WHERE (docs.is_shared IS TRUE OR docs.user_id = :user_id)
+                  AND (CAST(:lang AS text) IS NULL OR chunks.language = :lang)
+                  AND (CAST(:entity AS text) IS NULL OR chunks.entities LIKE :entity_like)
                 ORDER BY embedding <=> CAST(:vec AS vector)
                 LIMIT :k
                 """
@@ -68,6 +71,7 @@ async def _vector_leg(
                         "lang": lang_filter,
                         "entity": entity_filter,
                         "entity_like": f"%{entity_filter}%" if entity_filter else None,
+                        "user_id": user_id,
                         "k": top_k,
                     },
                 )
@@ -88,6 +92,7 @@ async def _fts_leg(
     query: str,
     top_k: int,
     lang_filter: str | None,
+    user_id: str | None,
 ) -> list[dict]:
     """Lexical recall via Postgres full-text search with ts_rank scoring."""
     start = time.time()
@@ -95,11 +100,13 @@ async def _fts_leg(
         async with async_session() as session:
             sql = sa.text(
                 """
-                SELECT document_id, chunk_index, text, language, token_count,
-                       ts_rank(text_tsv, websearch_to_tsquery('simple', :q)) AS score
-                FROM document_chunks
-                WHERE text_tsv @@ websearch_to_tsquery('simple', :q)
-                  AND (CAST(:lang AS text) IS NULL OR language = :lang)
+                SELECT chunks.document_id, chunks.chunk_index, chunks.text, chunks.language, chunks.token_count,
+                       ts_rank(chunks.text_tsv, websearch_to_tsquery('simple', :q)) AS score
+                FROM document_chunks AS chunks
+                JOIN documents AS docs ON docs.id = chunks.document_id
+                WHERE (docs.is_shared IS TRUE OR docs.user_id = :user_id)
+                  AND chunks.text_tsv @@ websearch_to_tsquery('simple', :q)
+                  AND (CAST(:lang AS text) IS NULL OR chunks.language = :lang)
                 ORDER BY score DESC
                 LIMIT :k
                 """
@@ -109,7 +116,7 @@ async def _fts_leg(
                     sql,
                     # websearch_to_tsquery never raises on raw user input (punctuation,
                     # quotes, operators); 'simple' matches the stored text_tsv column.
-                    {"q": query, "lang": lang_filter, "k": top_k},
+                    {"q": query, "lang": lang_filter, "user_id": user_id, "k": top_k},
                 )
             ).all()
         results = [_result_row_to_dict(r) for r in rows]
@@ -128,8 +135,9 @@ async def search_documents(
     top_k: int = 10,
     lang: str = "auto",
     entity: str | None = None,
+    user_id: str | None = None,
 ) -> list[dict]:
-    """Vector-only search (simple mode)."""
+    """Vector-only search across shared docs and the caller's private docs."""
     if not query:
         return []
 
@@ -145,6 +153,7 @@ async def search_documents(
         top_k=top_k,
         lang_filter=search_lang,
         entity_filter=entity,
+        user_id=user_id,
     )
 
 
@@ -153,6 +162,7 @@ async def hybrid_search(
     top_k: int = 10,
     lang: str = "auto",
     entity: str | None = None,
+    user_id: str | None = None,
 ) -> list[dict]:
     """Real hybrid search: pgvector KNN + Postgres FTS, fused via RRF.
 
@@ -174,8 +184,8 @@ async def hybrid_search(
     query_vector = await asyncio.to_thread(generate_embedding, query)
 
     # Run both legs concurrently on separate connections
-    vector_task = asyncio.create_task(_vector_leg(query_vector, top_k * 2, search_lang, entity))
-    fts_task = asyncio.create_task(_fts_leg(query, top_k * 2, search_lang))
+    vector_task = asyncio.create_task(_vector_leg(query_vector, top_k * 2, search_lang, entity, user_id))
+    fts_task = asyncio.create_task(_fts_leg(query, top_k * 2, search_lang, user_id))
     # return_exceptions: a dead FTS leg degrades to vector-only (and vice versa)
     results = await asyncio.gather(vector_task, fts_task, return_exceptions=True)
     vector_results = results[0] if not isinstance(results[0], BaseException) else []

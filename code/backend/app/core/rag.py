@@ -550,6 +550,7 @@ async def rag_query(
     use_hybrid: bool = True,
     use_hyde: bool = False,
     model: str | None = None,
+    user_id: str | None = None,
 ) -> dict[str, Any]:
     """Execute the full RAG pipeline end-to-end.
 
@@ -607,9 +608,9 @@ async def rag_query(
 
     # Step 2: Search (failures propagate; the API layer maps them to an error status)
     if use_hybrid:
-        results = await hybrid_search(query=search_query, top_k=top_k, lang=language)
+        results = await hybrid_search(query=search_query, top_k=top_k, lang=language, user_id=user_id)
     else:
-        results = await search_documents(query=search_query, top_k=top_k, lang=language)
+        results = await search_documents(query=search_query, top_k=top_k, lang=language, user_id=user_id)
 
     # Step 3: Assemble context
     context_string, contexts = assemble_context(results)
