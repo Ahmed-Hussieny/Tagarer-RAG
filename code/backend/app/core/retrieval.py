@@ -44,7 +44,7 @@ async def _vector_leg(
     top_k: int,
     lang_filter: str | None,
     entity_filter: str | None,
-    user_id: str | None,
+    user_id: str | None = None,
 ) -> list[dict]:
     """KNN over document_chunks.embedding (cosine distance -> similarity)."""
     start = time.time()
@@ -92,7 +92,7 @@ async def _fts_leg(
     query: str,
     top_k: int,
     lang_filter: str | None,
-    user_id: str | None,
+    user_id: str | None = None,
 ) -> list[dict]:
     """Lexical recall via Postgres full-text search with ts_rank scoring."""
     start = time.time()

@@ -87,7 +87,7 @@ async def _popular_documents(db: AsyncSession, user_id: str, limit: int = TOP_DO
     return [{"document_id": doc_id, "title": doc_id, "score": count, "reason": "popular"} for doc_id, count in ranked[:limit]]
 
 
-async def _content_based(query_texts: list[str], user_id: str, top_k: int = TOP_DOCS_LIMIT) -> list[dict]:
+async def _content_based(query_texts: list[str], user_id: str | None = None, top_k: int = TOP_DOCS_LIMIT) -> list[dict]:
     """Embed the user's queries, average into a profile, search the corpus."""
     import asyncio
 
