@@ -46,6 +46,7 @@ class Context:
     language: str = ""
     source_page: int | None = None
     token_count: int = 0
+    document_title: str = ""
 
 
 @dataclass
@@ -58,6 +59,7 @@ class Citation:
     score: float
     language: str = ""
     document_name: str = ""
+    document_title: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -136,6 +138,7 @@ def assemble_context(
         lang = res.get("language", "")
         page = res.get("source_page", None)
         document_name = res.get("document_name", "")
+        document_title = res.get("document_title", "")
 
         if not text:
             continue
@@ -161,6 +164,7 @@ def assemble_context(
                         chunk_index=chunk_idx,
                         score=score,
                         document_name=document_name,
+                        document_title=document_title,
                         language=lang,
                         source_page=page,
                         token_count=count_tokens(truncated),
@@ -176,6 +180,7 @@ def assemble_context(
                 chunk_index=chunk_idx,
                 score=score,
                 document_name=document_name,
+                document_title=document_title,
                 language=lang,
                 source_page=page,
                 token_count=token_count,
@@ -364,6 +369,7 @@ def extract_citations(
                 score=source.score,
                 language=source.language,
                 document_name=source.document_name,
+                document_title=source.document_title,
             )
         )
 
@@ -641,6 +647,7 @@ async def rag_query(
             {
                 "document_id": c.document_id,
                 "document_name": c.document_name,
+                "document_title": c.document_title,
                 "chunk_index": c.chunk_index,
                 "snippet": c.text_snippet[:200],
                 "score": c.score,
@@ -656,6 +663,7 @@ async def rag_query(
             {
                 "document_id": ctx.document_id,
                 "document_name": ctx.document_name,
+                "document_title": ctx.document_title,
                 "chunk_index": ctx.chunk_index,
                 "snippet": snippet,
                 "score": ctx.score,

@@ -28,11 +28,26 @@ logger = logging.getLogger(__name__)
 RRF_K = 60  # standard RRF constant
 
 
+def _title_from_text(text: str | None) -> str:
+    """Pick the document's opening heading from its first indexed chunk."""
+    if not isinstance(text, str):
+        return ""
+    for line in text.splitlines():
+        title = line.strip().lstrip("#*-• ").strip()
+        if not title or title.startswith(("---", "___", "===")):
+            continue
+        if len(title) > 160:
+            title = title[:157].rsplit(" ", 1)[0].rstrip(" ,;:.-") + "…"
+        return title
+    return ""
+
+
 def _result_row_to_dict(row) -> dict:
     return {
         "text": row.text,
         "document_id": row.document_id,
         "document_name": row.document_name if isinstance(getattr(row, "document_name", None), str) else "",
+        "document_title": _title_from_text(getattr(row, "title_text", None)),
         "chunk_index": row.chunk_index,
         "score": float(row.score),
         "language": row.language or "",
@@ -54,10 +69,17 @@ async def _vector_leg(
             sql = sa.text(
                 """
                 SELECT chunks.document_id, docs.original_filename AS document_name,
+                       first_chunk.text AS title_text,
                        chunks.chunk_index, chunks.text, chunks.language, chunks.token_count,
                        1 - (chunks.embedding <=> CAST(:vec AS vector)) AS score
                 FROM document_chunks AS chunks
                 JOIN documents AS docs ON docs.id = chunks.document_id
+                LEFT JOIN LATERAL (
+                    SELECT title_chunk.text
+                    FROM document_chunks AS title_chunk
+                    WHERE title_chunk.document_id = docs.id AND title_chunk.chunk_index = 0
+                    LIMIT 1
+                ) AS first_chunk ON TRUE
                 WHERE (docs.is_shared IS TRUE OR docs.user_id = :user_id)
                   AND (CAST(:lang AS text) IS NULL OR chunks.language = :lang)
                   AND (CAST(:entity AS text) IS NULL OR chunks.entities LIKE :entity_like)
@@ -103,10 +125,17 @@ async def _fts_leg(
             sql = sa.text(
                 """
                 SELECT chunks.document_id, docs.original_filename AS document_name,
+                       first_chunk.text AS title_text,
                        chunks.chunk_index, chunks.text, chunks.language, chunks.token_count,
                        ts_rank(chunks.text_tsv, websearch_to_tsquery('simple', :q)) AS score
                 FROM document_chunks AS chunks
                 JOIN documents AS docs ON docs.id = chunks.document_id
+                LEFT JOIN LATERAL (
+                    SELECT title_chunk.text
+                    FROM document_chunks AS title_chunk
+                    WHERE title_chunk.document_id = docs.id AND title_chunk.chunk_index = 0
+                    LIMIT 1
+                ) AS first_chunk ON TRUE
                 WHERE (docs.is_shared IS TRUE OR docs.user_id = :user_id)
                   AND chunks.text_tsv @@ websearch_to_tsquery('simple', :q)
                   AND (CAST(:lang AS text) IS NULL OR chunks.language = :lang)
