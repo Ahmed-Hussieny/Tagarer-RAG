@@ -32,6 +32,7 @@ def _result_row_to_dict(row) -> dict:
     return {
         "text": row.text,
         "document_id": row.document_id,
+        "document_name": row.document_name if isinstance(getattr(row, "document_name", None), str) else "",
         "chunk_index": row.chunk_index,
         "score": float(row.score),
         "language": row.language or "",
@@ -52,7 +53,8 @@ async def _vector_leg(
         async with async_session() as session:
             sql = sa.text(
                 """
-                SELECT chunks.document_id, chunks.chunk_index, chunks.text, chunks.language, chunks.token_count,
+                SELECT chunks.document_id, docs.original_filename AS document_name,
+                       chunks.chunk_index, chunks.text, chunks.language, chunks.token_count,
                        1 - (chunks.embedding <=> CAST(:vec AS vector)) AS score
                 FROM document_chunks AS chunks
                 JOIN documents AS docs ON docs.id = chunks.document_id
@@ -100,7 +102,8 @@ async def _fts_leg(
         async with async_session() as session:
             sql = sa.text(
                 """
-                SELECT chunks.document_id, chunks.chunk_index, chunks.text, chunks.language, chunks.token_count,
+                SELECT chunks.document_id, docs.original_filename AS document_name,
+                       chunks.chunk_index, chunks.text, chunks.language, chunks.token_count,
                        ts_rank(chunks.text_tsv, websearch_to_tsquery('simple', :q)) AS score
                 FROM document_chunks AS chunks
                 JOIN documents AS docs ON docs.id = chunks.document_id
