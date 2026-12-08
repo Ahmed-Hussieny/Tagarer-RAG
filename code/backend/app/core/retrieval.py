@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from collections import defaultdict
 
@@ -29,12 +30,26 @@ RRF_K = 60  # standard RRF constant
 
 
 def _title_from_text(text: str | None) -> str:
-    """Pick the document's opening heading from its first indexed chunk."""
+    """Extract a real heading, including the Name field in OCR metadata blocks."""
     if not isinstance(text, str):
         return ""
-    for line in text.splitlines():
+
+    lines = text.splitlines()
+    # OCR corpus files start with a generated metadata block. Its `Name:` value
+    # is the catalog title; the block label itself is never the document title.
+    for line in lines:
+        if line.strip().startswith("<<<PAGE"):
+            break
+        match = re.match(r"^\s*(?:name|title|document title)\s*[:：]\s*(.+?)\s*$", line, re.IGNORECASE)
+        if match:
+            title = match.group(1).strip()
+            if title:
+                return title[:157].rsplit(" ", 1)[0].rstrip(" ,;:.-") + "…" if len(title) > 160 else title
+
+    boilerplate = ("document metadata", "classification:", "url:", "pdfname:", "year:", "<<<page")
+    for line in lines:
         title = line.strip().lstrip("#*-• ").strip()
-        if not title or title.startswith(("---", "___", "===")):
+        if not title or title.startswith(("---", "___", "===")) or title.casefold().startswith(boilerplate):
             continue
         if len(title) > 160:
             title = title[:157].rsplit(" ", 1)[0].rstrip(" ,;:.-") + "…"
