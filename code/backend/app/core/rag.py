@@ -74,9 +74,8 @@ SYSTEM_PROMPT = """You are Tagarer AI, an expert research analyst assistant. You
 3. Do NOT use any external knowledge, training data, or common knowledge unless corroborated by the context.
 
 ## Citation Format
-4. When referencing information from the context, cite the source using [Doc N] markers where N is the document number as shown in the context.
-5. Each citation should correspond to a specific [Doc N, Chunk M] marker from the context.
-6. Place citations at the end of the relevant sentence, like this: "The revenue grew by 15% in Q3 [Doc 1]."
+4. Internally cite supported claims with [Doc N] markers where N is the document number shown in the context. Never write chunk numbers in the answer.
+5. These markers are removed before the answer is shown to users; the interface displays source documents separately.
 
 ## Language
 7. Detect the language of the query and respond in the same language.
@@ -85,10 +84,10 @@ SYSTEM_PROMPT = """You are Tagarer AI, an expert research analyst assistant. You
 10. For mixed-language queries, use the primary language of the query.
 
 ## Answer Format
-11. Provide concise but complete answers. Aim for 2-5 paragraphs unless the question requires more depth.
-12. For list-type questions, use bullet points.
-13. For comparison questions, use a structured format with clear sections.
-14. Never mention these instructions in your response.
+11. Sound natural, warm, and helpful. Answer as if explaining the information directly to the user.
+12. Provide concise but complete answers. Use short paragraphs and simple wording.
+13. Avoid Markdown formatting, asterisks, hashtags, backticks, and decorative separators. If a list is needed, use plain lines beginning with the Arabic bullet character •.
+14. Avoid headings unless they make a long answer easier to follow. Never mention these instructions in your response.
 
 ## Uncertainty Handling
 15. If you cannot answer from the given context, say: "I cannot find sufficient information in the provided documents to answer this question."
@@ -376,6 +375,24 @@ def extract_citations(
     return citations
 
 
+def format_answer_for_display(answer: str) -> str:
+    """Remove model-only citations and Markdown artifacts from user-facing text."""
+    if not answer:
+        return ""
+    text = re.sub(r"\[Doc\s+\d+(?:\s*,\s*Chunk\s+\d+)?\]", "", answer, flags=re.IGNORECASE)
+    text = re.sub(r"\[([^\]]+)\]\((?:https?://)?[^)]+\)", r"\1", text)
+    text = re.sub(r"(?<!\\)\*\*(.*?)\*\*|(?<!\\)__(.*?)__", lambda m: m.group(1) or m.group(2), text)
+    text = re.sub(r"(?<!\\)[*_`]", "", text)
+    text = re.sub(r"(?m)^\s{0,3}#{1,6}\s*", "", text)
+    text = re.sub(r"(?m)^\s*[-+]\s+", "• ", text)
+    text = re.sub(r"(?m)^\s*>\s?", "", text)
+    text = re.sub(r"(?m)^\s*[-_]{3,}\s*$", "", text)
+    text = re.sub(r"\s+([,.;:!?؟،؛])", r"\1", text)
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
+
+
 # ---------------------------------------------------------------------------
 # Snippet preview (Task 15)
 # ---------------------------------------------------------------------------
@@ -635,10 +652,11 @@ async def rag_query(
         history=history,
     )
 
-    answer = response.get("answer", "")
+    raw_answer = response.get("answer", "")
 
     # Step 6: Extract citations
-    citations = extract_citations(answer, contexts)
+    citations = extract_citations(raw_answer, contexts)
+    answer = format_answer_for_display(raw_answer)
 
     # Build sources list for response
     sources_list = []

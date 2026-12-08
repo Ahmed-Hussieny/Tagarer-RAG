@@ -264,7 +264,7 @@ class TestRagQuery:
         monkeypatch.setattr("app.core.rag.create_llm", mock_create_llm)
 
         result = await rag_query("What is the capital of France?", use_hybrid=True)
-        assert result["answer"] == "Paris is the capital of France [Doc 1]."
+        assert result["answer"] == "Paris is the capital of France."
         assert result["language"] == "en"
         assert len(result["all_contexts"]) == 2
         assert result["all_contexts"][0]["document_id"] == "doc-france"
