@@ -35,6 +35,37 @@ async def get_balance(user_id: str, db: AsyncSession) -> float:
     return float(row)
 
 
+async def set_balance(user_id: str, target_balance: float, db: AsyncSession, description: str) -> tuple[float, float, bool]:
+    """Set a user's balance atomically and record the adjustment in the ledger."""
+    result = await db.execute(select(User).where(User.id == user_id).with_for_update())
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise ValueError(f"User {user_id} not found")
+
+    balance_before = round(float(user.credit_balance), 4)
+    balance_after = round(float(target_balance), 4)
+    if balance_before == balance_after:
+        return balance_before, balance_after, False
+
+    delta = balance_after - balance_before
+    user.credit_balance = balance_after
+    db.add(
+        Transaction(
+            id=str(uuid.uuid4()),
+            user_id=user_id,
+            transaction_type=TransactionType.BONUS if delta > 0 else TransactionType.DEDUCTION,
+            amount=abs(delta),
+            balance_before=balance_before,
+            balance_after=balance_after,
+            status=TransactionStatus.COMPLETED,
+            description=description,
+            idempotency_key=f"admin-balance-set-{uuid.uuid4()}",
+        )
+    )
+    await db.flush()
+    return balance_before, balance_after, True
+
+
 async def add_credits(
     user_id: str,
     amount: float,

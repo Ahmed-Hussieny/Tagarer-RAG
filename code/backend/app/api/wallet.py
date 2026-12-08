@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 import stripe
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from stripe._error import StripeError
@@ -22,10 +23,11 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.rate_limiter import limiter
 from app.core.stripe_service import create_checkout_session
-from app.core.wallet import add_credits, deduct_credits, get_balance, get_transactions
+from app.core.wallet import add_credits, deduct_credits, get_balance, get_transactions, set_balance
 from app.models.user import User
 from app.schemas.wallet import (
     BalanceResponse,
+    ClientUserSyncRequest,
     CreateCheckoutRequest,
     CreateCheckoutResponse,
     DeductRequest,
@@ -101,6 +103,60 @@ async def recharge_endpoint(
         status=tx.status.value,
         idempotency_key=tx.idempotency_key,
     )
+
+
+@router.post("/sync-client-users")
+@limiter.limit("30/minute")
+async def sync_client_users_endpoint(
+    request: Request,
+    body: ClientUserSyncRequest,
+    current_user: ClaimsUser = Depends(require_role("admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Admin-only batch sync from the main MongoDB ClientUser collection."""
+    users_by_id = {item.id: item for item in body.users}
+    user_ids = list(users_by_id)
+    existing_ids = set(
+        (await db.execute(select(User.id).where(User.id.in_(user_ids)))).scalars().all()
+    )
+    values = [
+        {
+            "id": item.id,
+            "email": item.email,
+            "full_name": item.full_name,
+            "is_active": True,
+            "credit_balance": 0.0,
+        }
+        for item in users_by_id.values()
+    ]
+    insert_stmt = pg_insert(User).values(values)
+    await db.execute(
+        insert_stmt.on_conflict_do_update(
+            index_elements=[User.id],
+            set_={
+                "email": insert_stmt.excluded.email,
+                "full_name": insert_stmt.excluded.full_name,
+            },
+        )
+    )
+
+    changed = 0
+    for user_id in user_ids:
+        _, _, did_change = await set_balance(
+            user_id,
+            body.target_balance,
+            db,
+            description=f"ClientUser sync: balance set to {body.target_balance:g} credits",
+        )
+        changed += int(did_change)
+
+    await db.commit()
+    return {
+        "synced": len(user_ids),
+        "created": len(set(user_ids) - existing_ids),
+        "balance_changed": changed,
+        "target_balance": body.target_balance,
+    }
 
 
 @router.post("/deduct", response_model=RechargeResponse, status_code=status.HTTP_201_CREATED)

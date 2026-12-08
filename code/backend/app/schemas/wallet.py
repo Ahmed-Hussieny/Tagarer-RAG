@@ -21,6 +21,21 @@ class RechargeRequest(BaseModel):
     stripe_payment_intent: str | None = None
 
 
+class ClientUserSyncItem(BaseModel):
+    """Identity copied from the main Tagarer ClientUser collection."""
+
+    id: str = Field(min_length=1, max_length=255)
+    email: str = Field(min_length=1, max_length=255)
+    full_name: str = Field(default="", max_length=255)
+
+
+class ClientUserSyncRequest(BaseModel):
+    """Sync one bounded page of main-app users and set their AI balance."""
+
+    users: list[ClientUserSyncItem] = Field(min_length=1, max_length=100)
+    target_balance: float = Field(default=10, ge=0, le=10000)
+
+
 class DeductRequest(BaseModel):
     """Deduct credits from a user account. Admin role claim required."""
 
