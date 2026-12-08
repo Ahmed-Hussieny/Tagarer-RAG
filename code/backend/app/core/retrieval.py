@@ -43,11 +43,17 @@ def _title_from_text(text: str | None) -> str:
 
 
 def _result_row_to_dict(row) -> dict:
+    document_name = getattr(row, "document_name", "")
+    if not isinstance(document_name, str) or not document_name.strip():
+        document_name = getattr(row, "stored_filename", "")
+    if not isinstance(document_name, str):
+        document_name = ""
+    document_title = _title_from_text(getattr(row, "title_text", None)) or _title_from_text(row.text)
     return {
         "text": row.text,
         "document_id": row.document_id,
-        "document_name": row.document_name if isinstance(getattr(row, "document_name", None), str) else "",
-        "document_title": _title_from_text(getattr(row, "title_text", None)),
+        "document_name": document_name,
+        "document_title": document_title,
         "chunk_index": row.chunk_index,
         "score": float(row.score),
         "language": row.language or "",
@@ -69,6 +75,7 @@ async def _vector_leg(
             sql = sa.text(
                 """
                 SELECT chunks.document_id, docs.original_filename AS document_name,
+                       docs.filename AS stored_filename,
                        first_chunk.text AS title_text,
                        chunks.chunk_index, chunks.text, chunks.language, chunks.token_count,
                        1 - (chunks.embedding <=> CAST(:vec AS vector)) AS score
@@ -125,6 +132,7 @@ async def _fts_leg(
             sql = sa.text(
                 """
                 SELECT chunks.document_id, docs.original_filename AS document_name,
+                       docs.filename AS stored_filename,
                        first_chunk.text AS title_text,
                        chunks.chunk_index, chunks.text, chunks.language, chunks.token_count,
                        ts_rank(chunks.text_tsv, websearch_to_tsquery('simple', :q)) AS score
