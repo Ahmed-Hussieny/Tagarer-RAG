@@ -4,6 +4,7 @@ Transcribes audio through the OpenAI audio API over httpx, so no extra SDK is
 needed. Returns a clear error when no API key is configured.
 """
 
+import asyncio
 import logging
 
 import httpx
@@ -23,6 +24,7 @@ router = APIRouter(prefix="/voice", tags=["voice"])
 
 MAX_AUDIO_SIZE = 25 * 1024 * 1024  # Whisper API limit
 SUPPORTED_TYPES = {"audio/mpeg", "audio/mp4", "audio/wav", "audio/webm", "audio/ogg", "audio/x-wav"}
+RETRYABLE_UPSTREAM_STATUSES = {429, 500, 502, 503, 504}
 
 
 @router.post(
@@ -67,21 +69,64 @@ async def transcribe(
             )
 
     try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            resp = await client.post(
-                "https://api.openai.com/v1/audio/transcriptions",
-                headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}"},
-                files={"file": (file.filename or "audio.webm", content, file.content_type or "audio/webm")},
-                data={"model": "whisper-1"},
-            )
-        if resp.status_code != 200:
-            logger.warning("Whisper API error %s: %s", resp.status_code, resp.text[:300])
+        response = None
+        async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=15.0)) as client:
+            for attempt in range(2):
+                response = await client.post(
+                    "https://api.openai.com/v1/audio/transcriptions",
+                    headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}"},
+                    files={"file": (file.filename or "audio.webm", content, file.content_type or "audio/webm")},
+                    data={"model": "whisper-1"},
+                )
+                if response.status_code == 200:
+                    break
+                request_id = response.headers.get("x-request-id", "unknown")
+                logger.warning(
+                    "Whisper API returned status=%s attempt=%s request_id=%s body=%s",
+                    response.status_code,
+                    attempt + 1,
+                    request_id,
+                    response.text[:300],
+                )
+                if response.status_code not in RETRYABLE_UPSTREAM_STATUSES or attempt == 1:
+                    VOICE_TRANSCRIPTIONS.labels(status="failed").inc()
+                    if response.status_code == 429:
+                        raise HTTPException(
+                            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="خدمة تحويل الصوت مشغولة مؤقتًا. حاول مرة أخرى بعد قليل.",
+                            headers={"Retry-After": response.headers.get("retry-after", "5")},
+                        )
+                    if response.status_code >= 500 or response.status_code in RETRYABLE_UPSTREAM_STATUSES:
+                        raise HTTPException(
+                            status_code=status.HTTP_502_BAD_GATEWAY,
+                            detail="حصل عطل مؤقت في خدمة تحويل الصوت. حاول مرة أخرى.",
+                        )
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="تعذر قراءة التسجيل. جرّب تسجيل مقطع أوضح وبصيغة مدعومة.",
+                    )
+                retry_after = response.headers.get("retry-after", "1")
+                try:
+                    delay = min(max(float(retry_after), 0.5), 3.0)
+                except (TypeError, ValueError):
+                    delay = 1.0
+                await asyncio.sleep(delay)
+
+        try:
+            text = response.json().get("text", "").strip()
+        except (ValueError, AttributeError) as exc:
+            logger.warning("Whisper API returned invalid JSON, request_id=%s", response.headers.get("x-request-id", "unknown"))
             VOICE_TRANSCRIPTIONS.labels(status="failed").inc()
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Transcription service error",
+                detail="وصل رد غير مفهوم من خدمة تحويل الصوت. حاول مرة أخرى.",
+            ) from exc
+        if not text:
+            VOICE_TRANSCRIPTIONS.labels(status="failed").inc()
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="لم نتمكن من التقاط كلام واضح من التسجيل.",
             )
-        text = resp.json().get("text", "").strip()
         success, error, _ = await deduct_query_credits(
             user_id=current_user.id,
             cost=settings.CREDIT_COST_PER_TRANSCRIPTION,
@@ -93,10 +138,17 @@ async def transcribe(
             raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=error or "Insufficient credits")
         VOICE_TRANSCRIPTIONS.labels(status="success").inc()
         return {"text": text}
+    except httpx.TimeoutException as exc:
+        logger.warning("Whisper API timed out: %s", exc)
+        VOICE_TRANSCRIPTIONS.labels(status="failed").inc()
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="استغرق تحويل الصوت وقتًا أطول من المتوقع. قصّر التسجيل وحاول مرة أخرى.",
+        ) from exc
     except httpx.RequestError as exc:
-        logger.warning("Whisper API unreachable: %s", exc)
+        logger.warning("Whisper API request failed: %s", exc)
         VOICE_TRANSCRIPTIONS.labels(status="failed").inc()
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Transcription service unavailable",
-        )
+            detail="تعذر الاتصال بخدمة تحويل الصوت. حاول مرة أخرى بعد قليل.",
+        ) from exc
