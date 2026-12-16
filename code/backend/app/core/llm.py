@@ -32,6 +32,10 @@ class LLMBusyError(RuntimeError):
     """No LLM slot became free within LLM_QUEUE_TIMEOUT_SECONDS."""
 
 
+class LLMProviderError(RuntimeError):
+    """The configured language model provider failed to produce an answer."""
+
+
 @contextmanager
 def _llm_slot() -> Iterator[None]:
     timeout = settings.LLM_QUEUE_TIMEOUT_SECONDS
@@ -163,7 +167,9 @@ def _count_message_tokens(messages: list[dict[str, str]]) -> int:
             total += 4
         return total
     except Exception:
-        return 0
+        # Keep token accounting useful when the optional tokenizer data is not
+        # available (for example, in an offline container).
+        return sum(len(msg.get("content", "")) // 4 + 4 for msg in messages)
 
 
 def _estimate_tokens(text: str) -> int:
@@ -245,16 +251,16 @@ class OpenAILLM:
             return {"content": content, "model": self.model, "usage": usage}
         except httpx.ConnectError as exc:
             logger.warning("LLM connection refused at %s: %s", self.base_url, exc)
-            return self._fallback_response("Connection refused")
+            raise LLMProviderError("LLM provider connection failed") from exc
         except httpx.TimeoutException as exc:
             logger.warning("LLM timeout after %ss: %s", self.timeout, exc)
-            return self._fallback_response("Request timed out")
+            raise LLMProviderError("LLM provider timed out") from exc
         except httpx.HTTPStatusError as exc:
             logger.warning("LLM HTTP error %s: %s", exc.response.status_code, exc)
-            return self._fallback_response("Server error")
+            raise LLMProviderError(f"LLM provider returned HTTP {exc.response.status_code}") from exc
         except Exception as exc:
             logger.error("Unexpected LLM error: %s", exc, exc_info=True)
-            return self._fallback_response("Internal error")
+            raise LLMProviderError("LLM provider request failed") from exc
 
     def _fallback_response(self, reason: str) -> dict[str, Any]:
         return {

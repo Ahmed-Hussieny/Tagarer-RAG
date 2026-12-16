@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import httpx
 import pytest
 
-from app.core.llm import OllamaLLM, _count_message_tokens, _estimate_tokens, create_llm
+from app.core.llm import LLMProviderError, OllamaLLM, OpenAILLM, _count_message_tokens, _estimate_tokens, create_llm
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -163,3 +163,15 @@ class TestHelpers:
 
     def test_estimate_empty(self):
         assert _estimate_tokens("") == 0
+
+
+class TestOpenAILLM:
+    def test_provider_failure_is_not_returned_as_an_answer(self, monkeypatch):
+        llm = OpenAILLM(base_url="https://example.test/v1", model="gpt-5.4-mini", timeout=1)
+
+        def mock_post(self, url, json=None, **kwargs):
+            raise httpx.ConnectError("offline")
+
+        monkeypatch.setattr(httpx.Client, "post", mock_post)
+        with pytest.raises(LLMProviderError, match="connection failed"):
+            llm.chat([{"role": "user", "content": "hello"}])

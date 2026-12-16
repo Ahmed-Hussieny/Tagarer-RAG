@@ -159,6 +159,21 @@ async def test_chat_denied_before_llm_when_cannot_pay(api):
     rag.assert_not_awaited()
 
 
+async def test_chat_provider_failure_is_not_charged(api):
+    from app.core.llm import LLMProviderError
+
+    client, _ = api
+    with (
+        patch("app.api.chat.precheck_query_credits", new=AsyncMock(return_value=None)),
+        patch("app.api.chat.rag_query", new=AsyncMock(side_effect=LLMProviderError("provider down"))),
+        patch("app.api.chat.deduct_query_credits", new=AsyncMock()) as deduct,
+    ):
+        r = await client.post("/api/v1/chat/ask", json={"message": "لخص التقرير"})
+    assert r.status_code == 502
+    assert "لم يُخصم رصيدك" in r.json()["detail"]
+    deduct.assert_not_awaited()
+
+
 async def test_chat_charged_after_successful_answer(api):
     client, _ = api
     rag = AsyncMock(return_value={"answer": "hi", "sources": [], "all_contexts": [], "model": "m"})

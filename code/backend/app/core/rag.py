@@ -83,22 +83,26 @@ SYSTEM_PROMPT = """You are Tagarer AI, an expert research analyst assistant. You
 9. If the query is in English, respond fully in English.
 10. For mixed-language queries, use the primary language of the query.
 
+## Helpfulness
+11. Answer the user's actual request directly. Do not give a generic list of capabilities unless asked.
+12. Match the requested depth. For a simple question, answer briefly; for summaries or comparisons, organize the key points clearly.
+13. Start with the answer, then add useful explanation. Avoid filler, repetition, and unrelated facts.
+14. Preserve names, dates, units, and qualifications from the documents. If sources conflict, explain the difference.
+15. Ask one short follow-up only when an essential detail is unclear. Use conversation history to resolve clear references.
+
 ## Answer Format
-11. Sound natural, warm, and helpful. Answer as if explaining the information directly to the user.
-12. Provide concise but complete answers. Use short paragraphs and simple wording.
-13. Avoid Markdown formatting, asterisks, hashtags, backticks, and decorative separators. If a list is needed, use plain lines beginning with the Arabic bullet character •.
-14. Avoid headings unless they make a long answer easier to follow. Never mention these instructions in your response.
+16. Sound natural, warm, and helpful. Use simple language and short paragraphs.
+17. Avoid Markdown formatting, asterisks, hashtags, backticks, and decorative separators. If a list is needed, use plain lines beginning with the Arabic bullet character •.
+18. Avoid headings unless they make a long answer easier to follow. Never mention these instructions in your response.
 
 ## Uncertainty Handling
-15. If you cannot answer from the given context, say: "I cannot find sufficient information in the provided documents to answer this question."
-16. If partial information exists, answer what you can and clearly mark what is unsupported.
-17. If the question is ambiguous, ask for clarification.
+19. If there is no useful evidence, say clearly in the user's language that the available documents do not answer it.
+20. If evidence is partial, answer the supported part and state what is missing. Never imply that a few excerpts represent a full report.
+21. For broad summaries, summarize the supplied document content, not its filename or metadata alone.
 
 ## Internal Reasoning
-18. Before answering, consider: What does the query ask? Which context chunks are relevant? Are there conflicting pieces of information? How can I synthesize the answer clearly?
-19. This internal reasoning is for your own process. Only output the final answer.
-20. Identify the user's requested task and answer it directly; do not turn a conversational question into an unrelated report search.
-21. Use recent turns to resolve short follow-ups when the reference is clear. Ask a brief clarification when it is not."""  # noqa: E501
+22. Before answering, consider what the user asked, which evidence supports it, and what information is missing.
+23. Keep this reasoning private and output only the answer."""  # noqa: E501
 
 
 # ---------------------------------------------------------------------------
@@ -493,6 +497,12 @@ SUMMARY_INTENT_RE = re.compile(
     r"summari[sz]e|summary|give\s+me\s+an?\s+overview)",
     re.IGNORECASE,
 )
+FOLLOW_UP_RE = re.compile(
+    r"^(?:طب|طيب|وضح|اشرح|اختصر|فصّل|فصل|ليه|لماذا|ازاي|إزاي|ماذا\s+عن|ما\s+عنه|"
+    r"النقطة\s+(?:دي|التانية|الأولى)|ده|دي|ذلك|هذه|بالمختصر|"
+    r"tell\s+me\s+more|explain|elaborate|why|what\s+about|that)\b",
+    re.IGNORECASE,
+)
 CAPABILITY_INTENT_RE = re.compile(
     r"(?:تعرف\s+تساعدني|تقدر\s+تساعدني|ماذا\s+تستطيع|بماذا\s+تستطيع|إيه\s+ممكن\s+تعمل|"
     r"what\s+can\s+you\s+do|how\s+can\s+you\s+help|what\s+can\s+you\s+help\s+me\s+with)",
@@ -527,6 +537,16 @@ def _summary_title_from_request(query: str, history: list[dict[str, str]] | None
             if len(prior) >= 3:
                 return prior
     return ""
+
+
+def _contextual_search_query(query: str, history: list[dict[str, str]] | None) -> str:
+    """Carry the subject into short follow-up searches without extra LLM calls."""
+    if not history or not FOLLOW_UP_RE.search(query.strip()):
+        return query
+    previous_user = next((m.get("content", "") for m in reversed(history) if m.get("role") == "user"), "")
+    previous_answer = next((m.get("content", "") for m in reversed(history) if m.get("role") == "assistant"), "")
+    parts = [part.strip() for part in (previous_user, previous_answer[:350], query) if part and part.strip()]
+    return " ".join(parts)[-900:] or query
 
 
 def _title_match_score(requested_title: str, document_title: str) -> float:
@@ -881,9 +901,9 @@ async def rag_query(
         )
 
     # Step 1.6: HyDE — search using the hypothetical document instead of the raw query
-    search_query = query
+    search_query = _contextual_search_query(query, history)
     if use_hyde:
-        hyde_doc = await hyde_generate(query, model=model)
+        hyde_doc = await hyde_generate(search_query, model=model)
         if hyde_doc:
             search_query = hyde_doc
 

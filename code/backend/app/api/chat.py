@@ -7,6 +7,7 @@ The API stays stateless; any embeddable chat widget is owned by the main app.
 # Memory lives in Redis; follow-up questions use the RAG pipeline with that history.
 """
 
+import logging
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -23,7 +24,7 @@ from app.core.chat_session import (
 from app.core.config import settings
 from app.core.credit_usage import deduct_query_credits, precheck_query_credits
 from app.core.database import get_db
-from app.core.llm import LLMBusyError
+from app.core.llm import LLMBusyError, LLMProviderError
 from app.core.query_log import log_query
 from app.core.rag import compute_confidence, rag_query
 from app.core.rate_limiter import limiter
@@ -96,6 +97,17 @@ async def ask(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The model is busy. Please retry shortly.",
             headers={"Retry-After": "5"},
+        )
+    except LLMProviderError:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="تعذر تجهيز الإجابة الآن. لم يُخصم رصيدك، حاول مرة أخرى بعد قليل.",
+        )
+    except Exception:
+        logging.getLogger(__name__).exception("Chat RAG request failed for user %s", current_user.id)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="حصلت مشكلة أثناء تجهيز الإجابة. لم يُخصم رصيدك، حاول مرة أخرى.",
         )
 
     success, error, meta = await deduct_query_credits(
