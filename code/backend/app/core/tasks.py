@@ -18,7 +18,7 @@ from app.core.embeddings import generate_embeddings_batch, upsert_embeddings
 from app.core.llm import LLMBusyError
 from app.core.metrics import DOCUMENTS_INDEXED
 from app.core.nlp import chunk_text, detect_language
-from app.core.rag import summarize_document
+from app.core.rag import _summarize_chunk_batches
 from app.core.storage import read_file_bytes
 
 logger = logging.getLogger(__name__)
@@ -81,7 +81,13 @@ async def index_pipeline(document_id: str, s3_key: str, filename: str, summarize
     if summarize:
         try:
             async with _summary_gate:
-                summary = await summarize_document(parsed.text)
+                summary = await _summarize_chunk_batches(
+                    [
+                        {"chunk_index": index, "text": chunk}
+                        for index, chunk in enumerate(chunks)
+                    ],
+                    model=None,
+                )
         except LLMBusyError:
             logger.warning("Summary skipped for doc %s: LLM busy, stored without summary", document_id)
             summary = ""

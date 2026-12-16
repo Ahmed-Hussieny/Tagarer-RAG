@@ -45,10 +45,12 @@ class TestHybridSearch:
 
     @patch("app.core.retrieval._fts_leg", new_callable=AsyncMock)
     @patch("app.core.retrieval._vector_leg", new_callable=AsyncMock)
+    @patch("app.core.retrieval._summary_leg", new_callable=AsyncMock)
     @patch("app.core.retrieval.generate_embedding")
-    async def test_rrf_fusion_prefers_both_legs(self, mock_embed, mock_vec, mock_fts):
+    async def test_rrf_fusion_prefers_both_legs(self, mock_embed, mock_summary, mock_vec, mock_fts):
         """A chunk hit by BOTH legs must outrank chunks hit by only one."""
         mock_embed.return_value = [0.1] * 768
+        mock_summary.return_value = []
         base = {"language": "en", "token_count": 10}
         mock_vec.return_value = [
             {"document_id": "d1", "chunk_index": 0, "text": "both", "score": 0.9, **base},
@@ -71,15 +73,47 @@ class TestHybridSearch:
 
     @patch("app.core.retrieval._fts_leg", new_callable=AsyncMock)
     @patch("app.core.retrieval._vector_leg", new_callable=AsyncMock)
+    @patch("app.core.retrieval._summary_leg", new_callable=AsyncMock)
     @patch("app.core.retrieval.generate_embedding")
-    async def test_fts_failure_degrades_to_vector(self, mock_embed, mock_vec, mock_fts):
+    async def test_fts_failure_degrades_to_vector(self, mock_embed, mock_summary, mock_vec, mock_fts):
         mock_embed.return_value = [0.1] * 768
+        mock_summary.return_value = []
         mock_vec.return_value = [
             {"document_id": "d1", "chunk_index": 0, "text": "vec", "score": 0.9, "language": "en", "token_count": 5}
         ]
         mock_fts.side_effect = Exception("fts down")
         result = await hybrid_search("test query", top_k=5)
         assert len(result) == 1
+
+    @patch("app.core.retrieval._fts_leg", new_callable=AsyncMock)
+    @patch("app.core.retrieval._vector_leg", new_callable=AsyncMock)
+    @patch("app.core.retrieval._summary_leg", new_callable=AsyncMock)
+    @patch("app.core.retrieval.generate_embedding")
+    async def test_report_summary_candidates_retrieve_original_chunks(
+        self, mock_embed, mock_summary, mock_vec, mock_fts
+    ):
+        mock_embed.return_value = [0.1] * 768
+        mock_summary.return_value = [{"document_id": "report-42", "score": 0.8}]
+        mock_fts.return_value = []
+        mock_vec.side_effect = [
+            [],
+            [
+                {
+                    "document_id": "report-42",
+                    "chunk_index": 17,
+                    "text": "Evidence from the middle of the report",
+                    "score": 0.87,
+                    "language": "en",
+                    "token_count": 8,
+                }
+            ],
+        ]
+
+        result = await hybrid_search("question about the report", top_k=5, user_id="user-1")
+
+        assert any(item["document_id"] == "report-42" and item["chunk_index"] == 17 for item in result)
+        assert mock_vec.await_count == 2
+        assert mock_vec.await_args_list[1].args[-1] == ["report-42"]
 
 
 class TestDocumentTitleRetrieval:

@@ -212,12 +212,43 @@ async def get_document_chunks(document_id: str, user_id: str | None) -> list[dic
     ]
 
 
+async def _summary_leg(query: str, top_k: int, user_id: str | None = None) -> list[dict]:
+    """Find reports by their whole-document summaries for corpus-wide recall."""
+    if not query:
+        return []
+    sql = sa.text(
+        """
+        SELECT docs.id AS document_id,
+               ts_rank(docs.summary_tsv, websearch_to_tsquery('simple', :q)) AS score
+        FROM documents AS docs
+        WHERE docs.status = 'indexed'
+          AND (docs.is_shared IS TRUE OR docs.user_id = :user_id)
+          AND docs.summary_tsv @@ websearch_to_tsquery('simple', :q)
+        ORDER BY score DESC, docs.id
+        LIMIT :k
+        """
+    )
+    try:
+        async with async_session() as session:
+            rows = (
+                await session.execute(
+                    sql,
+                    {"q": query, "user_id": user_id, "k": top_k},
+                )
+            ).all()
+        return [{"document_id": row.document_id, "score": float(row.score)} for row in rows]
+    except Exception as exc:
+        logger.warning("Report-summary search failed (continuing chunk search): %s", exc)
+        return []
+
+
 async def _vector_leg(
     query_vector: list[float],
     top_k: int,
     lang_filter: str | None,
     entity_filter: str | None,
     user_id: str | None = None,
+    document_ids: list[str] | None = None,
 ) -> list[dict]:
     """KNN over document_chunks.embedding (cosine distance -> similarity)."""
     start = time.time()
@@ -239,6 +270,7 @@ async def _vector_leg(
                     LIMIT 1
                 ) AS first_chunk ON TRUE
                 WHERE (docs.is_shared IS TRUE OR docs.user_id = :user_id)
+                  AND (CAST(:doc_ids AS text[]) IS NULL OR docs.id = ANY(CAST(:doc_ids AS text[])))
                   AND (CAST(:lang AS text) IS NULL OR chunks.language = :lang)
                   AND (CAST(:entity AS text) IS NULL OR chunks.entities LIKE :entity_like)
                 ORDER BY embedding <=> CAST(:vec AS vector)
@@ -254,6 +286,7 @@ async def _vector_leg(
                         "entity": entity_filter,
                         "entity_like": f"%{entity_filter}%" if entity_filter else None,
                         "user_id": user_id,
+                        "doc_ids": document_ids,
                         "k": top_k,
                     },
                 )
@@ -377,10 +410,31 @@ async def hybrid_search(
     # Run both legs concurrently on separate connections
     vector_task = asyncio.create_task(_vector_leg(query_vector, top_k * 2, search_lang, entity, user_id))
     fts_task = asyncio.create_task(_fts_leg(query, top_k * 2, search_lang, user_id))
-    # return_exceptions: a dead FTS leg degrades to vector-only (and vice versa)
-    results = await asyncio.gather(vector_task, fts_task, return_exceptions=True)
+    summary_task = asyncio.create_task(_summary_leg(query, max(top_k, 8), user_id))
+    # Summaries nominate reports; vector search then selects original source chunks.
+    summary_candidates = await summary_task
+    summary_vector_task = (
+        asyncio.create_task(
+            _vector_leg(
+                query_vector,
+                top_k,
+                search_lang,
+                entity,
+                user_id,
+                [item["document_id"] for item in summary_candidates],
+            )
+        )
+        if summary_candidates
+        else None
+    )
+    tasks = [vector_task, fts_task] + ([summary_vector_task] if summary_vector_task else [])
+    # A failing leg degrades to the remaining search legs.
+    results = await asyncio.gather(*tasks, return_exceptions=True)
     vector_results = results[0] if not isinstance(results[0], BaseException) else []
     fts_results = results[1] if not isinstance(results[1], BaseException) else []
+    summary_vector_results = (
+        results[2] if len(results) > 2 and not isinstance(results[2], BaseException) else []
+    )
     if isinstance(results[0], BaseException):
         logger.error("Vector leg failed: %s", results[0])
 
@@ -405,6 +459,13 @@ async def hybrid_search(
         scores[key] += 1.0 / (RRF_K + pos)
         results_map.setdefault(key, res)
         real_scores[key] = res["score"]  # cosine similarity wins: calibrated 0..1
+
+    summary_vector_top = max((r["score"] for r in summary_vector_results), default=0.0)
+    for pos, res in enumerate(summary_vector_results):
+        key = f"{res['document_id']}::{res['chunk_index']}"
+        scores[key] += 1.0 / (RRF_K + pos)
+        results_map.setdefault(key, res)
+        real_scores.setdefault(key, (res["score"] / summary_vector_top) if summary_vector_top else 0.0)
 
     sorted_keys = sorted(scores, key=lambda k: scores[k], reverse=True)
 
