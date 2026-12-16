@@ -512,9 +512,11 @@ FOLLOW_UP_RE = re.compile(
 REPORT_CATALOG_RE = re.compile(
     r"(?:كل|جميع)\s+(?:التقارير|الملفات|المستندات)|"
     r"(?:التقارير|الملفات|المستندات)\s+(?:المتاح(?:ة|ه|ين)|الموجود(?:ة|ه|ين))|"
+    r"(?:التقارير|الملفات|المستندات).*ممكن.*(?:تجاوب|تساعد)|"
     r"ما\s+(?:هي|هي\s+كل)\s+التقارير|"
     r"(?:available|list|show)\s+(?:all\s+)?(?:reports|documents)|"
-    r"(?:reports|documents)\s+(?:available|catalog)|all\s+reports",
+    r"(?:reports|documents)\s+(?:available|catalog)|all\s+reports|"
+    r"(?:reports|documents).*(?:can|could).*(?:answer|help)",
     re.IGNORECASE,
 )
 CATALOG_NEXT_RE = re.compile(
@@ -525,6 +527,11 @@ REPORTS_PER_PAGE = 25
 CAPABILITY_INTENT_RE = re.compile(
     r"(?:تعرف\s+تساعدني|تقدر\s+تساعدني|ماذا\s+تستطيع|بماذا\s+تستطيع|إيه\s+ممكن\s+تعمل|"
     r"what\s+can\s+you\s+do|how\s+can\s+you\s+help|what\s+can\s+you\s+help\s+me\s+with)",
+    re.IGNORECASE,
+)
+ACKNOWLEDGMENT_RE = re.compile(
+    r"^(?:اه|آه|اها|أها|تمام|ماشي|اوكي|أوكي|حاضر|حسنًا|حسنا|نعم|ايوه|أيوه|شكرا|شكرًا|"
+    r"yes|yeah|yep|ok|okay|sure|thanks)$",
     re.IGNORECASE,
 )
 SUMMARY_FILLER_RE = re.compile(
@@ -570,6 +577,11 @@ def _contextual_search_query(query: str, history: list[dict[str, str]] | None) -
 
 def _is_report_catalog_request(query: str) -> bool:
     return bool(REPORT_CATALOG_RE.search(query.strip()))
+
+
+def _is_acknowledgment(query: str) -> bool:
+    normalized = re.sub(r"[\s.!؟?،,؛;]+", "", query.casefold())
+    return bool(ACKNOWLEDGMENT_RE.fullmatch(normalized))
 
 
 def _is_report_catalog_continuation(query: str) -> bool:
@@ -905,6 +917,23 @@ async def rag_query(
     from app.core.llm import route_model
 
     model = route_model(query, explicit=model)
+
+    if _is_acknowledgment(query):
+        answer = (
+            "تمام، أنا معاك. اسألني عن التقرير أو المعلومة اللي محتاجها، وأنا أبحث في محتواه."
+            if language == "ar"
+            else "Sure, I’m here. Ask me about a report or a detail you need, and I’ll look it up."
+        )
+        return {
+            "answer": answer,
+            "sources": [],
+            "all_contexts": [],
+            "model": model,
+            "language": language,
+            "usage": {},
+            "confidence": 1.0,
+            "needs_human": False,
+        }
 
     if CAPABILITY_INTENT_RE.search(query):
         answer = (

@@ -1,6 +1,11 @@
 from app.api.chat import ChatIn, choose_chat_top_k
 from app.core import rag
-from app.core.rag import _contextual_search_query, _is_report_catalog_continuation, _is_report_catalog_request
+from app.core.rag import (
+    _contextual_search_query,
+    _is_acknowledgment,
+    _is_report_catalog_continuation,
+    _is_report_catalog_request,
+)
 
 
 def test_default_chat_retrieves_more_than_five_chunks():
@@ -36,10 +41,29 @@ def test_catalog_request_and_continuation_are_explicit_intents():
     assert _is_report_catalog_request("ايه التقارير المتاحة؟")
     assert _is_report_catalog_request("ايه التقارير المتاحه؟")
     assert _is_report_catalog_request("ايه كل التقارير المتاحه؟")
+    assert _is_report_catalog_request("ايه التقارير اللي ممكن تجاوبني عليها؟")
     assert _is_report_catalog_request("list all reports")
     assert _is_report_catalog_continuation("المزيد")
     assert _is_report_catalog_continuation("كمل")
     assert not _is_report_catalog_continuation("لخص التقرير السنوي")
+
+
+def test_acknowledgments_are_not_treated_as_document_search_queries():
+    assert _is_acknowledgment("اه")
+    assert _is_acknowledgment("تمام.")
+    assert _is_acknowledgment("yeah")
+    assert not _is_acknowledgment("اه، لخص التقرير")
+
+
+async def test_acknowledgment_gets_a_direct_reply_without_search(monkeypatch):
+    async def fail_search(**_kwargs):
+        raise AssertionError("A bare acknowledgment must not trigger retrieval")
+
+    monkeypatch.setattr(rag, "hybrid_search", fail_search)
+    result = await rag.rag_query("اه", user_id="user-1")
+    assert result["sources"] == []
+    assert result["needs_human"] is False
+    assert "اسألني عن التقرير" in result["answer"]
 
 
 async def test_report_catalog_uses_authoritative_paged_list_without_semantic_search(monkeypatch):
