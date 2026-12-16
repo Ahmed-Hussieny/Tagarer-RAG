@@ -23,6 +23,10 @@ from app.core.storage import read_file_bytes
 
 logger = logging.getLogger(__name__)
 
+# Keep database-heavy indexing work bounded so the API and chat retain
+# PostgreSQL connections during bulk uploads.
+_indexing_gate = asyncio.Semaphore(2)
+
 # Indexing summaries take at most one LLM slot at a time (PERF-QUEUE-001).
 _summary_gate = asyncio.Semaphore(1)
 
@@ -109,13 +113,14 @@ async def index_pipeline(document_id: str, s3_key: str, filename: str, summarize
 
 async def index_document(document_id: str, s3_key: str, filename: str) -> dict:
     """BackgroundTasks entry point with failure status recording."""
-    try:
-        return await index_pipeline(document_id, s3_key, filename)
-    except Exception as exc:
-        logger.error("Indexing failed for doc %s: %s", document_id, exc)
-        DOCUMENTS_INDEXED.labels(status="failed").inc()
+    async with _indexing_gate:
         try:
-            await _update_document(document_id, status="failed")
-        except Exception:
-            logger.exception("Could not mark doc %s as failed", document_id)
-        return {"document_id": document_id, "status": "failed"}
+            return await index_pipeline(document_id, s3_key, filename)
+        except Exception as exc:
+            logger.error("Indexing failed for doc %s: %s", document_id, exc)
+            DOCUMENTS_INDEXED.labels(status="failed").inc()
+            try:
+                await _update_document(document_id, status="failed")
+            except Exception:
+                logger.exception("Could not mark doc %s as failed", document_id)
+            return {"document_id": document_id, "status": "failed"}
