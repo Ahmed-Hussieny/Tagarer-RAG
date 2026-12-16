@@ -202,13 +202,20 @@ class OpenAILLM:
         stream: bool = False,
     ) -> dict[str, Any]:
         url = f"{self.base_url}/chat/completions"
+        is_gpt_54 = self.model.startswith("gpt-5.4")
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
+            "max_completion_tokens" if is_gpt_54 else "max_tokens": max_tokens,
             "stream": False,
         }
+        if is_gpt_54:
+            payload["reasoning_effort"] = settings.OPENAI_REASONING_EFFORT
+            # GPT-5.4 only accepts temperature with reasoning_effort="none".
+            if settings.OPENAI_REASONING_EFFORT == "none":
+                payload["temperature"] = temperature
+        else:
+            payload["temperature"] = temperature
         headers = {"Authorization": f"Bearer {settings.OPENAI_API_KEY}"}
         import time
 

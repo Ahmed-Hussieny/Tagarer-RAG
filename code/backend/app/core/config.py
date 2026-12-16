@@ -74,7 +74,8 @@ class Settings(BaseSettings):
     OLLAMA_LLM_MODEL: str = "qwen2.5:1.5b-instruct"
     OPENAI_API_KEY: str = ""
     OPENAI_BASE_URL: str = "https://api.openai.com/v1"
-    OPENAI_LLM_MODEL: str = "gpt-4o-mini"
+    OPENAI_LLM_MODEL: str = "gpt-5.4-mini"
+    OPENAI_REASONING_EFFORT: str = "medium"
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
 
     # Embedding model + dimensions (must match the AI provider above).

@@ -17,7 +17,7 @@ from typing import Any
 
 from app.core.llm import LLMBusyError, create_llm
 from app.core.nlp import count_tokens, detect_language, truncate_tokens
-from app.core.retrieval import hybrid_search, search_documents
+from app.core.retrieval import find_documents_by_title, get_document_chunks, hybrid_search, search_documents
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +96,9 @@ SYSTEM_PROMPT = """You are Tagarer AI, an expert research analyst assistant. You
 
 ## Internal Reasoning
 18. Before answering, consider: What does the query ask? Which context chunks are relevant? Are there conflicting pieces of information? How can I synthesize the answer clearly?
-19. This internal reasoning is for your own process. Only output the final answer."""  # noqa: E501
+19. This internal reasoning is for your own process. Only output the final answer.
+20. Identify the user's requested task and answer it directly; do not turn a conversational question into an unrelated report search.
+21. Use recent turns to resolve short follow-ups when the reference is clear. Ask a brief clarification when it is not."""  # noqa: E501
 
 
 # ---------------------------------------------------------------------------
@@ -486,6 +488,225 @@ SUMMARIZE_PROMPT = (
     "{text}"
 )
 
+SUMMARY_INTENT_RE = re.compile(
+    r"(?:لخّ?ص(?:لي|ه|ها|هم)?|تلخيص|ملخّ?ص|اعمل\s+(?:لي\s+)?ملخّ?ص|"
+    r"summari[sz]e|summary|give\s+me\s+an?\s+overview)",
+    re.IGNORECASE,
+)
+CAPABILITY_INTENT_RE = re.compile(
+    r"(?:تعرف\s+تساعدني|تقدر\s+تساعدني|ماذا\s+تستطيع|بماذا\s+تستطيع|إيه\s+ممكن\s+تعمل|"
+    r"what\s+can\s+you\s+do|how\s+can\s+you\s+help|what\s+can\s+you\s+help\s+me\s+with)",
+    re.IGNORECASE,
+)
+SUMMARY_FILLER_RE = re.compile(
+    r"\b(?:please|the|this|that|document|report|for me|of|briefly|in detail)\b|"
+    r"(?<![\u0600-\u06ff])(?:من فضلك|لو سمحت|ممكن|هذا|هذه|ده|دي|لي|عن|التقرير|تقرير|الملف|ملف|السنوي|سنوي|لعام|عام|باختصار|بالتفصيل|تعرف|تساعدني|تقدر|ايه|إيه|فيه)(?![\u0600-\u06ff])",
+    re.IGNORECASE,
+)
+MAX_SUMMARY_BATCH_TOKENS = 5000
+
+
+def _summary_title_from_request(query: str, history: list[dict[str, str]] | None = None) -> str:
+    """Get the named report from a summary request, including simple follow-ups."""
+    target = SUMMARY_INTENT_RE.sub(" ", query)
+    target = SUMMARY_FILLER_RE.sub(" ", target)
+    target = re.sub(r"[\W_]+", " ", target, flags=re.UNICODE).strip()
+    if len(target) >= 3:
+        return target
+
+    # Follow-ups such as "لخصه" refer to the last user turn that named a report.
+    if history:
+        for message in reversed(history):
+            if message.get("role") != "user":
+                continue
+            raw_prior = message.get("content", "")
+            if not re.search(r"(?:تقرير|التقرير|مستند|ملف|document|report|file|summary|تلخيص|لخّ?ص)", raw_prior, re.IGNORECASE):
+                continue
+            prior = SUMMARY_FILLER_RE.sub(" ", raw_prior)
+            prior = re.sub(r"[\W_]+", " ", prior, flags=re.UNICODE).strip()
+            if len(prior) >= 3:
+                return prior
+    return ""
+
+
+def _title_match_score(requested_title: str, document_title: str) -> float:
+    """Token overlap score used to avoid choosing an unrelated report."""
+    def tokens(value: str) -> set[str]:
+        found = set(re.findall(r"[\w\u0600-\u06ff]+", value.casefold()))
+        return {
+            token for token in found
+            if token not in {"the", "and", "of", "for", "التقرير", "تقرير", "السنوي", "سنوي", "الهيئة", "هيئة"}
+        }
+
+    requested, available = tokens(requested_title), tokens(document_title)
+    if not requested or not available:
+        return 0.0
+    matched = sum(any(token == candidate or token in candidate or candidate in token for candidate in available) for token in requested)
+    return matched / len(requested)
+
+
+async def _summarize_chunk_batches(chunks: list[dict[str, Any]], model: str | None) -> str:
+    """Map-reduce all chunks in order so long reports get a whole-document summary."""
+    import asyncio
+
+    if not chunks:
+        return ""
+
+    batches: list[list[dict[str, Any]]] = []
+    current: list[dict[str, Any]] = []
+    current_tokens = 0
+    for chunk in chunks:
+        size = chunk.get("token_count") or count_tokens(chunk.get("text", ""))
+        if current and current_tokens + size > MAX_SUMMARY_BATCH_TOKENS:
+            batches.append(current)
+            current, current_tokens = [], 0
+        current.append(chunk)
+        current_tokens += size
+    if current:
+        batches.append(current)
+
+    llm = create_llm(model=model)
+
+    async def summarize_group(group: list[dict[str, Any]], final: bool = False) -> str:
+        if group and all(part.get("_summary") for part in group):
+            text = "\n\n".join(part["_summary"] for part in group)
+        else:
+            text = "\n\n".join(f"[مقطع {part['chunk_index']}]\n{part['text']}" for part in group)
+        if final:
+            instruction = (
+                "اجمع الملخصات التالية في ملخص عربي واضح وشامل للتقرير. نظّم الأفكار في فقرات قصيرة "
+                "ونقاط عند الحاجة، واحتفظ بالأسماء والتواريخ والأرقام المهمة. لا تضف معلومات غير موجودة. "
+                "إذا كان النص بلغة أخرى، اكتب الملخص بلغته."
+            )
+        elif group and all(part.get("_summary") for part in group):
+            instruction = "اختصر هذه الملخصات مع الحفاظ على الحقائق والأرقام المهمة ودون إضافة معلومات."
+        else:
+            instruction = (
+                "لخّص هذه المقاطع من تقرير واحد في نقاط مركزة، مع الحفاظ على المعلومات والأرقام والأسماء المهمة. "
+                "لا تخترع معلومات، واكتب بلغة التقرير."
+            )
+        response = await asyncio.to_thread(
+            llm.chat,
+            [
+                {"role": "system", "content": "أنت مساعد بحثي يلخّص المستندات بدقة وبأسلوب واضح."},
+                {
+                    "role": "user",
+                    "content": (
+                        f"{instruction}\n\n{text}\n\n"
+                        "ملاحظة: قد يحتوي OCR على كلمات أو أسطر مكررة؛ تعامل معها كضوضاء ولا تكررها في الملخص."
+                    ),
+                },
+            ],
+            max_tokens=1400 if final else 900,
+        )
+        return (response.get("content") or "").strip()
+
+    semaphore = asyncio.Semaphore(3)
+
+    async def bounded(group):
+        async with semaphore:
+            return await summarize_group(group)
+
+    summaries = await asyncio.gather(*(bounded(group) for group in batches))
+    summaries = [summary for summary in summaries if summary]
+    while len(summaries) > 4:
+        next_groups = [summaries[index : index + 6] for index in range(0, len(summaries), 6)]
+        summarized = await asyncio.gather(*(summarize_group([{"chunk_index": i, "text": "", "_summary": "\n\n".join(group)}]) for i, group in enumerate(next_groups)))
+        summaries = [summary for summary in summarized if summary]
+
+    if not summaries:
+        return ""
+    return await summarize_group(
+        [{"chunk_index": index, "text": "", "_summary": summary} for index, summary in enumerate(summaries)],
+        final=True,
+    )
+
+
+async def _summarize_named_document(
+    query: str,
+    title_query: str,
+    model: str | None,
+    user_id: str | None,
+    language: str,
+) -> dict[str, Any]:
+    """Resolve a named report and summarize its complete ordered chunk set."""
+    if not title_query:
+        return {
+            "answer": "أكيد، أقدر ألخّصه لك. اكتب اسم التقرير المقصود عشان أجيب محتواه الصحيح.",
+            "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
+        }
+
+    candidates = await find_documents_by_title(title_query, user_id=user_id)
+    ranked = sorted(
+        (( _title_match_score(title_query, item.get("document_title", "")), item) for item in candidates),
+        key=lambda pair: pair[0],
+        reverse=True,
+    )
+    ranked = [pair for pair in ranked if pair[0] >= 0.45]
+    if not ranked:
+        return {
+            "answer": "مش لاقي تقريرًا مطابقًا للاسم ده في الملفات المتاحة. ابعت اسمه كما يظهر في قائمة الملفات، وهحاول أبحث عنه.",
+            "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
+        }
+
+    best_score, document = ranked[0]
+    if len(ranked) > 1 and ranked[1][0] >= best_score - 0.05:
+        choices = "، ".join(item.get("document_title", "") for _, item in ranked[:3])
+        return {
+            "answer": f"لقيت أكثر من تقرير ممكن تقصده: {choices}. أي واحد تحب ألخّصه؟",
+            "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
+        }
+
+    chunks = await get_document_chunks(document["document_id"], user_id=user_id)
+    if not chunks:
+        return {
+            "answer": "لقيت التقرير، لكن محتواه غير متاح حاليًا. جرّب إعادة رفعه أو فهرسته.",
+            "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
+        }
+
+    answer = await _summarize_chunk_batches(chunks, model=model)
+    if not answer:
+        raise RuntimeError("Document summarization returned an empty answer")
+
+    # Cite representative passages across the full report while keeping the
+    # chat response small even when the report contains thousands of chunks.
+    sample_count = min(5, len(chunks))
+    positions = sorted({round(index * (len(chunks) - 1) / max(1, sample_count - 1)) for index in range(sample_count)})
+    sampled = [chunks[position] for position in positions]
+    source_contexts = [
+        Context(
+            text=chunk["text"],
+            document_id=chunk["document_id"],
+            chunk_index=chunk["chunk_index"],
+            score=best_score,
+            document_name=chunk["document_name"],
+            document_title=document.get("document_title") or chunk["document_title"],
+            language=chunk["language"],
+            token_count=chunk["token_count"],
+        )
+        for chunk in sampled
+    ]
+    all_sources = [
+        {
+            "document_id": source.document_id,
+            "document_name": source.document_name,
+            "document_title": source.document_title,
+            "chunk_index": source.chunk_index,
+            "snippet": generate_snippet(source.text, query),
+            "score": source.score,
+            "language": source.language,
+        }
+        for source in source_contexts
+    ]
+    return {
+        "answer": answer,
+        "sources": all_sources,
+        "all_contexts": all_sources,
+        "model": model,
+        "language": language,
+        "usage": {},
+    }
+
 
 async def summarize_document(text: str, model: str | None = None, max_chars: int = 6000) -> str:
     """Generate a short abstractive summary of a document.
@@ -627,6 +848,28 @@ async def rag_query(
     from app.core.llm import route_model
 
     model = route_model(query, explicit=model)
+
+    if CAPABILITY_INTENT_RE.search(query):
+        answer = (
+            "أقدر أبحث في التقارير والملفات المتاحة، وأجاوبك مع ذكر المصدر. أقدر كمان ألخّص تقريرًا كاملًا "
+            "أو أوضح لك معلومة فيه. اكتب سؤالك أو اسم التقرير اللي تحب نبدأ به."
+            if language == "ar"
+            else "I can search the available reports and files, answer with sources, summarize a full report, "
+            "or explain a detail from it. Tell me what you need or name the report to start."
+        )
+        return {"answer": answer, "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {}}
+
+    # Full-document requests need an explicit title lookup and every ordered
+    # chunk; semantic top-k search is designed for factual questions instead.
+    if SUMMARY_INTENT_RE.search(query):
+        title_query = _summary_title_from_request(query, history=history)
+        return await _summarize_named_document(
+            query=query,
+            title_query=title_query,
+            model=model,
+            user_id=user_id,
+            language=language,
+        )
 
     # Step 1.6: HyDE — search using the hypothetical document instead of the raw query
     search_query = query

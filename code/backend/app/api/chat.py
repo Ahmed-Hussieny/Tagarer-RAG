@@ -7,6 +7,8 @@ The API stays stateless; any embeddable chat widget is owned by the main app.
 # Memory lives in Redis; follow-up questions use the RAG pipeline with that history.
 """
 
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,11 +30,24 @@ from app.core.rate_limiter import limiter
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
+DETAIL_REQUEST_RE = re.compile(
+    r"(?:بالتفصيل|بشكل\s+مفصل|شرح\s+موسع|كل\s+التفاصيل|اشرح|قارن|مقارنة|"
+    r"in\s+detail|detailed|comprehensive|explain|compare|comparison)",
+    re.IGNORECASE,
+)
+
+
+def choose_chat_top_k(message: str, requested: int | None = None) -> int:
+    """Use more evidence for broad/detail requests; honor explicit client choice."""
+    if requested is not None:
+        return requested
+    return 14 if DETAIL_REQUEST_RE.search(message) else 8
+
 
 class ChatIn(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
     session_id: str | None = Field(None, description="Omit to start a new session")
-    top_k: int = Field(5, ge=1, le=20)
+    top_k: int | None = Field(None, ge=1, le=20)
 
 
 @router.post(
@@ -69,7 +84,7 @@ async def ask(
     try:
         result = await rag_query(
             query=payload.message,
-            top_k=payload.top_k,
+            top_k=choose_chat_top_k(payload.message, payload.top_k),
             lang="auto",
             history=history,
             use_hybrid=True,

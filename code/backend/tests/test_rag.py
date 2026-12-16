@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -16,6 +16,9 @@ from app.core.rag import (
     extract_citations,
     generate_snippet,
     rag_query,
+    _summarize_chunk_batches,
+    _summary_title_from_request,
+    _title_match_score,
 )
 
 # ---------------------------------------------------------------------------
@@ -212,6 +215,85 @@ class TestExtractCitations:
 
 
 class TestRagQuery:
+    def test_summary_request_extracts_report_title(self):
+        title = _summary_title_from_request("لخصلي التقرير السنوي للهيئة العامة للطيران المدني لعام 2013م")
+        assert "للطيران" in title
+        assert "2013م" in title
+
+    def test_summary_followup_uses_previous_user_turn(self):
+        title = _summary_title_from_request(
+            "لخصه باختصار",
+            history=[{"role": "user", "content": "التقرير السنوي للهيئة العامة للطيران المدني لعام 2013م"}],
+        )
+        assert "2013م" in title
+
+    def test_summary_followup_ignores_unrelated_previous_turns(self):
+        title = _summary_title_from_request(
+            "لخصه باختصار",
+            history=[{"role": "user", "content": "محتاج مساعدة في حسابي"}],
+        )
+        assert title == ""
+
+    def test_document_title_match_ignores_generic_words(self):
+        assert _title_match_score(
+            "للهيئة العامة للطيران المدني 2013م",
+            "التقرير السنوي للهيئة العامة للطيران المدني لعام 2013م",
+        ) > 0.8
+
+    async def test_named_document_summary_uses_all_chunks_not_top_k(self, monkeypatch):
+        chunks = [
+            {
+                "document_id": "aviation-2013",
+                "document_name": "aviation.txt",
+                "document_title": "التقرير السنوي للهيئة العامة للطيران المدني لعام 2013م",
+                "chunk_index": index,
+                "text": f"محتوى التقرير، المقطع {index}",
+                "language": "ar",
+                "token_count": 5,
+                "score": 1.0,
+            }
+            for index in range(30)
+        ]
+        monkeypatch.setattr("app.core.rag.find_documents_by_title", AsyncMock(return_value=[{
+            "document_id": "aviation-2013",
+            "document_name": "aviation.txt",
+            "document_title": "التقرير السنوي للهيئة العامة للطيران المدني لعام 2013م",
+        }]))
+        monkeypatch.setattr("app.core.rag.get_document_chunks", AsyncMock(return_value=chunks))
+        summarize = AsyncMock(return_value="ملخص شامل للتقرير.")
+        monkeypatch.setattr("app.core.rag._summarize_chunk_batches", summarize)
+        monkeypatch.setattr("app.core.llm.route_model", lambda query, explicit=None: "test-model")
+        monkeypatch.setattr("app.core.rag.hybrid_search", AsyncMock(side_effect=AssertionError("must not use top-k search")))
+
+        result = await rag_query("لخصلي التقرير السنوي للهيئة العامة للطيران المدني لعام 2013م", user_id="user-1")
+
+        assert result["answer"] == "ملخص شامل للتقرير."
+        summarize.assert_awaited_once_with(chunks, model="test-model")
+        assert len(result["all_contexts"]) == 5
+        assert {item["chunk_index"] for item in result["all_contexts"]} == {0, 7, 14, 22, 29}
+
+    async def test_capability_question_does_not_search_random_documents(self, monkeypatch):
+        monkeypatch.setattr("app.core.llm.route_model", lambda query, explicit=None: "test-model")
+        monkeypatch.setattr("app.core.rag.hybrid_search", AsyncMock(side_effect=AssertionError("must not search")))
+
+        result = await rag_query("تعرف تساعدني في ايه؟")
+
+        assert "ألخّص تقريرًا كاملًا" in result["answer"]
+        assert result["sources"] == []
+
+    async def test_map_reduce_summary_includes_all_chunks(self, monkeypatch):
+        llm = MagicMock()
+        llm.chat.return_value = {"content": "summary"}
+        monkeypatch.setattr("app.core.rag.create_llm", lambda **kwargs: llm)
+        chunks = [{"chunk_index": i, "text": f"source-{i}", "token_count": 5001} for i in range(6)]
+
+        result = await _summarize_chunk_batches(chunks, model="test-model")
+
+        assert result == "summary"
+        assert llm.chat.call_count == 8  # six map calls, one reduction, one final summary
+        mapped_texts = [call.args[0][1]["content"] for call in llm.chat.call_args_list[:6]]
+        assert all(f"source-{index}" in content for index, content in enumerate(mapped_texts))
+
     async def test_empty_query(self):
         result = await rag_query("")
         assert result["answer"] == "Please provide a query."

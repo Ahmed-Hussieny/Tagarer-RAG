@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from app.core.retrieval import (
     _fts_leg,
     _vector_leg,
+    find_documents_by_title,
+    get_document_chunks,
     hybrid_search,
     search_documents,
 )
@@ -77,6 +80,53 @@ class TestHybridSearch:
         mock_fts.side_effect = Exception("fts down")
         result = await hybrid_search("test query", top_k=5)
         assert len(result) == 1
+
+
+class TestDocumentTitleRetrieval:
+    @patch("app.core.retrieval.async_session")
+    async def test_title_lookup_is_scoped_to_shared_or_owned_documents(self, mock_factory):
+        row = SimpleNamespace(
+            id="aviation-2013",
+            document_name="annual-report.txt",
+            stored_filename="upload-1.txt",
+            title_text="Name: التقرير السنوي للهيئة العامة للطيران المدني لعام 2013م",
+            summary="",
+            chunk_count=30,
+            language="ar",
+        )
+        session = AsyncMock()
+        session.execute.return_value = SimpleNamespace(all=lambda: [row])
+        mock_factory.return_value.__aenter__.return_value = session
+
+        result = await find_documents_by_title("الطيران المدني 2013م", user_id="user-1")
+
+        assert result[0]["document_id"] == "aviation-2013"
+        args = session.execute.call_args.args
+        assert "docs.is_shared IS TRUE OR docs.user_id = :user_id" in args[0].text
+        assert args[1]["user_id"] == "user-1"
+        assert args[1]["term_0"] == "%الطيران%"
+
+    @patch("app.core.retrieval.async_session")
+    async def test_full_document_chunks_are_returned_in_source_order(self, mock_factory):
+        rows = [
+            SimpleNamespace(
+                document_id="doc-1", document_name="annual.txt", stored_filename="stored.txt",
+                chunk_index=index, text=f"Name: Annual Report\nSource content {index}",
+                language="en", token_count=4,
+            )
+            for index in (0, 1, 2)
+        ]
+        session = AsyncMock()
+        session.execute.return_value = SimpleNamespace(all=lambda: rows)
+        mock_factory.return_value.__aenter__.return_value = session
+
+        chunks = await get_document_chunks("doc-1", user_id="user-1")
+
+        assert [chunk["chunk_index"] for chunk in chunks] == [0, 1, 2]
+        assert {chunk["document_title"] for chunk in chunks} == {"Annual Report"}
+        args = session.execute.call_args.args
+        assert "ORDER BY chunks.chunk_index ASC" in args[0].text
+        assert session.execute.call_args.args[1] == {"document_id": "doc-1", "user_id": "user-1"}
 
 
 class TestVectorLeg:

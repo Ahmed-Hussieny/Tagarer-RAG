@@ -76,6 +76,107 @@ def _result_row_to_dict(row) -> dict:
     }
 
 
+async def find_documents_by_title(query: str, user_id: str | None, limit: int = 20) -> list[dict]:
+    """Find accessible indexed documents whose title contains query terms.
+
+    Used when a user asks to summarize a named report. This title-oriented
+    lookup avoids relying on semantic similarity to retrieve a few chunks.
+    """
+    terms = list(dict.fromkeys(re.findall(r"[\w\u0600-\u06ff]+", query.casefold())))
+    stop_words = {
+        "the", "annual", "report", "for", "from", "about", "please", "summarize", "summary",
+        "التقرير", "تقرير", "السنوي", "سنوي", "ملخص", "لخص", "لي", "عن", "من", "في", "عام", "لعام",
+    }
+    terms = [term for term in terms if len(term) > 1 and term not in stop_words]
+    if not terms:
+        return []
+
+    conditions = []
+    ranking = []
+    params: dict[str, object] = {"user_id": user_id, "limit": limit}
+    for index, term in enumerate(terms[:12]):
+        key = f"term_{index}"
+        params[key] = f"%{term}%"
+        conditions.append(
+            f"(docs.original_filename ILIKE :{key} OR docs.filename ILIKE :{key} "
+            f"OR COALESCE(docs.summary, '') ILIKE :{key} OR EXISTS ("
+            f"SELECT 1 FROM document_chunks title_chunk WHERE title_chunk.document_id = docs.id "
+            f"AND title_chunk.chunk_index = 0 AND title_chunk.text ILIKE :{key}))"
+        )
+        ranking.append(
+            f"CASE WHEN docs.original_filename ILIKE :{key} OR docs.filename ILIKE :{key} "
+            f"OR EXISTS (SELECT 1 FROM document_chunks title_chunk WHERE title_chunk.document_id = docs.id "
+            f"AND title_chunk.chunk_index = 0 AND title_chunk.text ILIKE :{key}) THEN 1 ELSE 0 END"
+        )
+
+    sql = sa.text(
+        f"""
+        SELECT docs.id, docs.original_filename AS document_name,
+               docs.filename AS stored_filename, docs.summary,
+               first_chunk.text AS title_text,
+               docs.chunk_count, docs.language
+        FROM documents AS docs
+        LEFT JOIN LATERAL (
+            SELECT title_chunk.text FROM document_chunks AS title_chunk
+            WHERE title_chunk.document_id = docs.id AND title_chunk.chunk_index = 0 LIMIT 1
+        ) AS first_chunk ON TRUE
+        WHERE docs.status = 'indexed'
+          AND (docs.is_shared IS TRUE OR docs.user_id = :user_id)
+          AND ({' OR '.join(conditions)})
+        ORDER BY ({' + '.join(ranking)}) DESC, docs.original_filename
+        LIMIT :limit
+        """
+    )
+    async with async_session() as session:
+        rows = (await session.execute(sql, params)).all()
+    return [
+        {
+            "document_id": row.id,
+            "document_name": row.document_name or row.stored_filename,
+            "stored_filename": row.stored_filename,
+            "document_title": _title_from_text(row.title_text) or row.document_name or row.stored_filename,
+            "summary": row.summary or "",
+            "chunk_count": row.chunk_count or 0,
+            "language": row.language or "",
+        }
+        for row in rows
+    ]
+
+
+async def get_document_chunks(document_id: str, user_id: str | None) -> list[dict]:
+    """Load every ordered chunk for an accessible document."""
+    sql = sa.text(
+        """
+        SELECT chunks.document_id, docs.original_filename AS document_name,
+               docs.filename AS stored_filename, chunks.chunk_index, chunks.text,
+               chunks.language, chunks.token_count
+        FROM document_chunks AS chunks
+        JOIN documents AS docs ON docs.id = chunks.document_id
+        WHERE docs.id = :document_id
+          AND docs.status = 'indexed'
+          AND (docs.is_shared IS TRUE OR docs.user_id = :user_id)
+        ORDER BY chunks.chunk_index ASC
+        """
+    )
+    async with async_session() as session:
+        rows = (await session.execute(sql, {"document_id": document_id, "user_id": user_id})).all()
+    doc_title = _title_from_text(rows[0].text) or rows[0].document_name or rows[0].stored_filename if rows else ""
+    return [
+        {
+            "document_id": row.document_id,
+            "document_name": row.document_name or row.stored_filename,
+            "document_title": doc_title,
+            "chunk_index": row.chunk_index,
+            "text": row.text,
+            "language": row.language or "",
+            "token_count": row.token_count or 0,
+            "score": 1.0,
+            "retrieval_score": 1.0,
+        }
+        for row in rows
+    ]
+
+
 async def _vector_leg(
     query_vector: list[float],
     top_k: int,
