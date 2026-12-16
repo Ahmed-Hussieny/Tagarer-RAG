@@ -638,7 +638,16 @@ async def _summarize_named_document(
 
     candidates = await find_documents_by_title(title_query, user_id=user_id)
     ranked = sorted(
-        (( _title_match_score(title_query, item.get("document_title", "")), item) for item in candidates),
+        (
+            (
+                max(
+                    _title_match_score(title_query, item.get("document_title", "")),
+                    _title_match_score(title_query, item.get("document_name", "")),
+                ),
+                item,
+            )
+            for item in candidates
+        ),
         key=lambda pair: pair[0],
         reverse=True,
     )

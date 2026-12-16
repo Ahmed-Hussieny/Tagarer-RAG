@@ -256,8 +256,9 @@ class TestRagQuery:
         ]
         monkeypatch.setattr("app.core.rag.find_documents_by_title", AsyncMock(return_value=[{
             "document_id": "aviation-2013",
-            "document_name": "aviation.txt",
-            "document_title": "التقرير السنوي للهيئة العامة للطيران المدني لعام 2013م",
+            "document_name": "التقرير السنوي للهيئة العامة للطيران المدني لعام 2013م.txt",
+            # The first OCR line can be content rather than a document title.
+            "document_title": "مقدمة عن خدمات الطيران",
         }]))
         monkeypatch.setattr("app.core.rag.get_document_chunks", AsyncMock(return_value=chunks))
         summarize = AsyncMock(return_value="ملخص شامل للتقرير.")

@@ -54,13 +54,16 @@ def main() -> int:
         print("No PDF, TXT or DOCX files found.")
         return 0
 
-    expires = datetime.now(UTC) + timedelta(hours=1)
-    token = jwt.encode(
-        {"sub": "reference-corpus-importer", "role": "admin", "exp": expires},
-        settings.JWT_SECRET_KEY,
-        algorithm=settings.JWT_ALGORITHM,
-    )
-    headers = {"Authorization": f"Bearer {token}"}
+    def make_token() -> str:
+        expires = datetime.now(UTC) + timedelta(hours=1)
+        return jwt.encode(
+            {"sub": "reference-corpus-importer", "role": "admin", "exp": expires},
+            settings.JWT_SECRET_KEY,
+            algorithm=settings.JWT_ALGORITHM,
+        )
+
+    headers = {"Authorization": f"Bearer {make_token()}"}
+    token_issued_at = time.monotonic()
     uploaded = skipped = failed = 0
     manifest_hashes = set(imported)
     timeout = httpx.Timeout(180.0, connect=20.0)
@@ -76,7 +79,13 @@ def main() -> int:
 
             mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
             attempts = 0
+            refreshed_after_401 = False
             while True:
+                # Refresh proactively; this import can take several hours.
+                if time.monotonic() - token_issued_at >= 45 * 60:
+                    headers["Authorization"] = f"Bearer {make_token()}"
+                    token_issued_at = time.monotonic()
+
                 attempts += 1
                 try:
                     response = client.post(
@@ -84,6 +93,19 @@ def main() -> int:
                         headers=headers,
                         files={"file": (path.name, content, mime)},
                     )
+                    if response.status_code == 401:
+                        if refreshed_after_401:
+                            print(
+                                f"[{index}/{len(files)}] failed: {path.relative_to(folder)} "
+                                "(401 after refreshing token; verify the server JWT secret)."
+                            )
+                            print("Aborting import so the remaining files are not retried with invalid credentials.")
+                            return 1
+                        headers["Authorization"] = f"Bearer {make_token()}"
+                        token_issued_at = time.monotonic()
+                        refreshed_after_401 = True
+                        print(f"[{index}/{len(files)}] token refreshed after 401; retrying once")
+                        continue
                     if response.status_code == 429 and attempts < 4:
                         time.sleep(max(6.2, float(response.headers.get("Retry-After", "60"))))
                         continue
