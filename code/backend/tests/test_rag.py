@@ -285,7 +285,7 @@ class TestRagQuery:
         llm = MagicMock()
         llm.chat.return_value = {"content": "summary"}
         monkeypatch.setattr("app.core.rag.create_llm", lambda **kwargs: llm)
-        chunks = [{"chunk_index": i, "text": f"source-{i}", "token_count": 5001} for i in range(6)]
+        chunks = [{"chunk_index": i, "text": f"source-{i}", "token_count": 15001} for i in range(6)]
 
         result = await _summarize_chunk_batches(chunks, model="test-model")
 

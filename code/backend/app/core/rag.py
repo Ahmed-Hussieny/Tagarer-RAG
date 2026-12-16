@@ -503,7 +503,7 @@ SUMMARY_FILLER_RE = re.compile(
     r"(?<![\u0600-\u06ff])(?:من فضلك|لو سمحت|ممكن|هذا|هذه|ده|دي|لي|عن|التقرير|تقرير|الملف|ملف|السنوي|سنوي|لعام|عام|باختصار|بالتفصيل|تعرف|تساعدني|تقدر|ايه|إيه|فيه)(?![\u0600-\u06ff])",
     re.IGNORECASE,
 )
-MAX_SUMMARY_BATCH_TOKENS = 5000
+MAX_SUMMARY_BATCH_TOKENS = 15000
 
 
 def _summary_title_from_request(query: str, history: list[dict[str, str]] | None = None) -> str:
