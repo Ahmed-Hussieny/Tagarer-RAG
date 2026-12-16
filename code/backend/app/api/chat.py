@@ -17,9 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import ClaimsUser, get_current_user
 from app.core.chat_session import (
     append_message,
+    get_catalog_offset,
     get_history,
     needs_human,
     new_session_id,
+    set_catalog_offset,
 )
 from app.core.config import settings
 from app.core.credit_usage import deduct_query_credits, precheck_query_credits
@@ -81,6 +83,7 @@ async def ask(
     scoped_id = f"{current_user.id}:{session_id}"
 
     history = get_history(scoped_id)
+    catalog_offset = get_catalog_offset(scoped_id)
 
     try:
         result = await rag_query(
@@ -91,6 +94,7 @@ async def ask(
             use_hybrid=True,
             use_hyde=False,
             user_id=current_user.id,
+            catalog_offset=catalog_offset,
         )
     except LLMBusyError:
         raise HTTPException(
@@ -121,13 +125,15 @@ async def ask(
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=error or "Insufficient credits")
 
     answer = result.get("answer", "")
+    if "_catalog_next_offset" in result:
+        set_catalog_offset(scoped_id, result["_catalog_next_offset"])
     append_message(scoped_id, "user", payload.message)
     append_message(scoped_id, "assistant", answer)
 
     # Confidence from retrieval quality for the handoff decision
     contexts = result.get("all_contexts", [])
-    confidence = compute_confidence(contexts)
-    handoff = needs_human(confidence)
+    confidence = result.get("confidence", compute_confidence(contexts))
+    handoff = result.get("needs_human", needs_human(confidence))
 
     # Log for analytics
     await log_query(

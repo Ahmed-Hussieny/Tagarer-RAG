@@ -17,7 +17,13 @@ from typing import Any
 
 from app.core.llm import LLMBusyError, create_llm
 from app.core.nlp import count_tokens, detect_language, truncate_tokens
-from app.core.retrieval import find_documents_by_title, get_document_chunks, hybrid_search, search_documents
+from app.core.retrieval import (
+    find_documents_by_title,
+    get_document_chunks,
+    hybrid_search,
+    list_shared_reports,
+    search_documents,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -503,6 +509,19 @@ FOLLOW_UP_RE = re.compile(
     r"tell\s+me\s+more|explain|elaborate|why|what\s+about|that)\b",
     re.IGNORECASE,
 )
+REPORT_CATALOG_RE = re.compile(
+    r"(?:كل|جميع)\s+(?:التقارير|الملفات|المستندات)|"
+    r"(?:التقارير|الملفات|المستندات)\s+(?:المتاح(?:ة|ه|ين)|الموجود(?:ة|ه|ين))|"
+    r"ما\s+(?:هي|هي\s+كل)\s+التقارير|"
+    r"(?:available|list|show)\s+(?:all\s+)?(?:reports|documents)|"
+    r"(?:reports|documents)\s+(?:available|catalog)|all\s+reports",
+    re.IGNORECASE,
+)
+CATALOG_NEXT_RE = re.compile(
+    r"^(?:كمل|كمّل|التالي|المزيد|اعرض\s+المزيد|next|continue|show\s+more)\b",
+    re.IGNORECASE,
+)
+REPORTS_PER_PAGE = 25
 CAPABILITY_INTENT_RE = re.compile(
     r"(?:تعرف\s+تساعدني|تقدر\s+تساعدني|ماذا\s+تستطيع|بماذا\s+تستطيع|إيه\s+ممكن\s+تعمل|"
     r"what\s+can\s+you\s+do|how\s+can\s+you\s+help|what\s+can\s+you\s+help\s+me\s+with)",
@@ -547,6 +566,14 @@ def _contextual_search_query(query: str, history: list[dict[str, str]] | None) -
     previous_answer = next((m.get("content", "") for m in reversed(history) if m.get("role") == "assistant"), "")
     parts = [part.strip() for part in (previous_user, previous_answer[:350], query) if part and part.strip()]
     return " ".join(parts)[-900:] or query
+
+
+def _is_report_catalog_request(query: str) -> bool:
+    return bool(REPORT_CATALOG_RE.search(query.strip()))
+
+
+def _is_report_catalog_continuation(query: str) -> bool:
+    return bool(CATALOG_NEXT_RE.search(query.strip()))
 
 
 def _title_match_score(requested_title: str, document_title: str) -> float:
@@ -830,6 +857,7 @@ async def rag_query(
     use_hyde: bool = False,
     model: str | None = None,
     user_id: str | None = None,
+    catalog_offset: int | None = None,
 ) -> dict[str, Any]:
     """Execute the full RAG pipeline end-to-end.
 
@@ -887,6 +915,51 @@ async def rag_query(
             "or explain a detail from it. Tell me what you need or name the report to start."
         )
         return {"answer": answer, "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {}}
+
+    # Catalog requests must use the authoritative document table, not top-k
+    # semantic chunks. Page results to keep the answer and request lightweight.
+    requested_catalog = _is_report_catalog_request(query)
+    continue_catalog = _is_report_catalog_continuation(query)
+    page_offset = 0 if requested_catalog else (catalog_offset or 0) if continue_catalog else None
+    if page_offset is not None:
+        reports, total = await list_shared_reports(offset=page_offset, limit=REPORTS_PER_PAGE)
+        if not reports:
+            if total == 0:
+                answer = (
+                    "مفيش تقارير مشتركة ومفهرسة متاحة حاليًا."
+                    if language == "ar"
+                    else "There are no indexed shared reports available right now."
+                )
+            else:
+                answer = (
+                    "عرضت لك كل التقارير المتاحة."
+                    if language == "ar"
+                    else "That is the full list of available reports."
+                )
+        else:
+            first = page_offset + 1
+            last = min(page_offset + len(reports), total)
+            if language == "ar":
+                heading = f"قائمة التقارير المتاحة: (عرض {first}–{last} من {total})"
+                answer = heading + "\n" + "\n".join(f"• {report['document_title']}" for report in reports)
+                if last < total:
+                    answer += "\n\nاكتب «المزيد» لعرض بقية التقارير."
+            else:
+                heading = f"Available reports (showing {first}–{last} of {total}):"
+                answer = heading + "\n" + "\n".join(f"• {report['document_title']}" for report in reports)
+                if last < total:
+                    answer += "\n\nType “more” to see the next reports."
+        return {
+            "answer": answer,
+            "sources": [],
+            "all_contexts": [],
+            "model": model,
+            "language": language,
+            "usage": {},
+            "confidence": 1.0,
+            "needs_human": False,
+            "_catalog_next_offset": min(page_offset + len(reports), total),
+        }
 
     # Full-document requests need an explicit title lookup and every ordered
     # chunk; semantic top-k search is designed for factual questions instead.

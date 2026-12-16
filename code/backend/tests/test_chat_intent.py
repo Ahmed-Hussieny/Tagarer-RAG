@@ -1,5 +1,6 @@
 from app.api.chat import ChatIn, choose_chat_top_k
-from app.core.rag import _contextual_search_query
+from app.core import rag
+from app.core.rag import _contextual_search_query, _is_report_catalog_continuation, _is_report_catalog_request
 
 
 def test_default_chat_retrieves_more_than_five_chunks():
@@ -29,3 +30,64 @@ def test_short_followup_includes_the_previous_topic_in_retrieval():
 def test_standalone_question_does_not_inherit_previous_topic():
     history = [{"role": "user", "content": "التقرير السنوي"}]
     assert _contextual_search_query("ما عدد المطارات؟", history) == "ما عدد المطارات؟"
+
+
+def test_catalog_request_and_continuation_are_explicit_intents():
+    assert _is_report_catalog_request("ايه التقارير المتاحة؟")
+    assert _is_report_catalog_request("ايه التقارير المتاحه؟")
+    assert _is_report_catalog_request("ايه كل التقارير المتاحه؟")
+    assert _is_report_catalog_request("list all reports")
+    assert _is_report_catalog_continuation("المزيد")
+    assert _is_report_catalog_continuation("كمل")
+    assert not _is_report_catalog_continuation("لخص التقرير السنوي")
+
+
+async def test_report_catalog_uses_authoritative_paged_list_without_semantic_search(monkeypatch):
+    rows = [
+        {
+            "document_id": str(index),
+            "document_title": f"تقرير {index}",
+            "document_name": "source.txt",
+            "language": "ar",
+        }
+        for index in range(1, 26)
+    ]
+    calls = []
+
+    async def list_reports(offset, limit):
+        calls.append((offset, limit))
+        return rows, 30
+
+    async def fail_search(**_kwargs):
+        raise AssertionError("Catalog requests must not use semantic retrieval")
+
+    monkeypatch.setattr(rag, "list_shared_reports", list_reports)
+    monkeypatch.setattr(rag, "hybrid_search", fail_search)
+    result = await rag.rag_query("ايه كل التقارير المتاحة؟", user_id="user-1")
+    assert calls == [(0, 25)]
+    assert "عرض 1–25 من 30" in result["answer"]
+    assert "تقرير 25" in result["answer"]
+    assert result["_catalog_next_offset"] == 25
+    assert result["needs_human"] is False
+
+
+async def test_report_catalog_continuation_uses_saved_offset(monkeypatch):
+    calls = []
+
+    async def list_reports(offset, limit):
+        calls.append((offset, limit))
+        return [
+            {
+                "document_id": str(index),
+                "document_title": f"تقرير {index}",
+                "document_name": "source.txt",
+                "language": "ar",
+            }
+            for index in range(26, 31)
+        ], 30
+
+    monkeypatch.setattr(rag, "list_shared_reports", list_reports)
+    result = await rag.rag_query("المزيد", user_id="user-1", catalog_offset=25)
+    assert calls == [(25, 25)]
+    assert "عرض 26–30 من 30" in result["answer"]
+    assert result["_catalog_next_offset"] == 30

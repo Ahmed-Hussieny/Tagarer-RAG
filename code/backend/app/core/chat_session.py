@@ -35,6 +35,10 @@ def _key(session_id: str) -> str:
     return f"tagarer:chat:{session_id}"
 
 
+def _catalog_key(session_id: str) -> str:
+    return f"tagarer:chat-catalog:{session_id}"
+
+
 def new_session_id() -> str:
     return str(uuid.uuid4())
 
@@ -65,6 +69,24 @@ def append_message(session_id: str, role: str, content: str) -> None:
         r.expire(key, SESSION_TTL_SECONDS)
     except Exception as exc:
         logger.warning("Chat history write failed: %s", exc)
+
+
+def get_catalog_offset(session_id: str) -> int | None:
+    """Read the current shared-report catalog page for this chat session."""
+    try:
+        value = _get_redis().get(_catalog_key(session_id))
+        return max(0, int(value)) if value is not None else None
+    except Exception as exc:
+        logger.warning("Chat catalog cursor read failed: %s", exc)
+        return None
+
+
+def set_catalog_offset(session_id: str, offset: int) -> None:
+    """Store the next catalog offset with the same idle expiry as chat history."""
+    try:
+        _get_redis().set(_catalog_key(session_id), max(0, int(offset)), ex=SESSION_TTL_SECONDS)
+    except Exception as exc:
+        logger.warning("Chat catalog cursor write failed: %s", exc)
 
 
 def needs_human(confidence: float | None) -> bool:

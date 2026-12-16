@@ -143,6 +143,41 @@ async def find_documents_by_title(query: str, user_id: str | None, limit: int = 
     ]
 
 
+async def list_shared_reports(offset: int = 0, limit: int = 25) -> tuple[list[dict], int]:
+    """Return a stable page of indexed shared reports and the full catalog size."""
+    sql = sa.text(
+        """
+        SELECT docs.id, docs.original_filename AS document_name,
+               docs.filename AS stored_filename, docs.language,
+               first_chunk.text AS title_text
+        FROM documents AS docs
+        LEFT JOIN LATERAL (
+            SELECT title_chunk.text FROM document_chunks AS title_chunk
+            WHERE title_chunk.document_id = docs.id AND title_chunk.chunk_index = 0 LIMIT 1
+        ) AS first_chunk ON TRUE
+        WHERE docs.status = 'indexed' AND docs.is_shared IS TRUE
+        ORDER BY docs.original_filename, docs.id
+        LIMIT :limit OFFSET :offset
+        """
+    )
+    count_sql = sa.text(
+        "SELECT COUNT(*) FROM documents WHERE status = 'indexed' AND is_shared IS TRUE"
+    )
+    async with async_session() as session:
+        total = int((await session.execute(count_sql)).scalar_one())
+        rows = (await session.execute(sql, {"limit": limit, "offset": offset})).all()
+    reports = [
+        {
+            "document_id": row.id,
+            "document_title": _title_from_text(row.title_text) or row.document_name or row.stored_filename,
+            "document_name": row.document_name or row.stored_filename,
+            "language": row.language or "",
+        }
+        for row in rows
+    ]
+    return reports, total
+
+
 async def get_document_chunks(document_id: str, user_id: str | None) -> list[dict]:
     """Load every ordered chunk for an accessible document."""
     sql = sa.text(
