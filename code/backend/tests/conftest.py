@@ -83,3 +83,13 @@ async def auth_headers(db):
         algorithm=settings.JWT_ALGORITHM,
     )
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture(autouse=True)
+def isolated_txt_library(tmp_path, monkeypatch):
+    """Tests must never read or mutate the server's report library."""
+    from app.core import library_store, report_library
+
+    path = tmp_path / "library" / "reports.sqlite"
+    monkeypatch.setattr(report_library, "DEFAULT", path)
+    monkeypatch.setattr(library_store, "DEFAULT", path)

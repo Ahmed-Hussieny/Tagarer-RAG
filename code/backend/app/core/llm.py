@@ -99,6 +99,8 @@ class OllamaLLM:
             "max_tokens": max_tokens,
             "stream": False,
         }
+        if settings.OLLAMA_THINK is not None:
+            payload["think"] = settings.OLLAMA_THINK
         import time
 
         start_time = time.time()

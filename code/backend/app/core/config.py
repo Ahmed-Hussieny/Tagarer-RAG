@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     # "openai" = API-key provider for production (OpenAI or any
     # OpenAI-compatible endpoint: Azure OpenAI, Groq, OpenRouter, vLLM, ...).
     AI_PROVIDER: str = "ollama"
+    OLLAMA_THINK: bool | None = None
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_LLM_MODEL: str = "qwen2.5:1.5b-instruct"
     OPENAI_API_KEY: str = ""

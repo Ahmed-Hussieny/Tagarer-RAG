@@ -7,7 +7,9 @@ The API stays stateless; any embeddable chat widget is owned by the main app.
 # Memory lives in Redis; follow-up questions use the RAG pipeline with that history.
 """
 
+import asyncio
 import logging
+from app.core import library_store as library
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -48,6 +50,7 @@ def choose_chat_top_k(message: str, requested: int | None = None) -> int:
 
 
 class ChatIn(BaseModel):
+    document_id: str | None = Field(None, pattern=r"^lib_[0-9a-f]{64}$")
     message: str = Field(..., min_length=1, max_length=2000)
     session_id: str | None = Field(None, description="Omit to start a new session")
     top_k: int | None = Field(None, ge=1, le=20)
@@ -74,6 +77,9 @@ async def ask(
     Charged per successful answer; the balance and usage limits are checked
     before the LLM runs so an unfunded user cannot burn compute.
     """
+    selected = payload.document_id
+    if selected and not await asyncio.to_thread(library.visible, [selected]):
+        raise HTTPException(404, "Report unavailable")
     denied = await precheck_query_credits(current_user.id, settings.CREDIT_COST_PER_CHAT, db)
     if denied:
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=denied)
@@ -82,6 +88,10 @@ async def ask(
     session_id = payload.session_id or new_session_id()
     scoped_id = f"{current_user.id}:{session_id}"
 
+    # Invalidate old conversation context when publication permissions change.
+    revision = await asyncio.to_thread(library.version)
+    if revision:
+        scoped_id = f"{current_user.id}:{revision}:{selected or 'all'}:{session_id}"
     history = get_history(scoped_id)
     catalog_offset = get_catalog_offset(scoped_id)
 
@@ -95,6 +105,7 @@ async def ask(
             use_hyde=False,
             user_id=current_user.id,
             catalog_offset=catalog_offset,
+            **({"report_id": selected} if selected else {}),
         )
     except LLMBusyError:
         raise HTTPException(
@@ -114,6 +125,13 @@ async def ask(
             detail="حصلت مشكلة أثناء تجهيز الإجابة. لم يُخصم رصيدك، حاول مرة أخرى.",
         )
 
+    if revision != await asyncio.to_thread(library.version):
+        refs = {row["document_id"] for row in result.get("all_contexts", [])
+                if library.is_report(row.get("document_id"))}
+        if selected:
+            refs.add(selected)
+        if refs and not await asyncio.to_thread(library.visible, refs):
+            raise HTTPException(409, "Report no longer available")
     success, error, meta = await deduct_query_credits(
         user_id=current_user.id,
         cost=settings.CREDIT_COST_PER_CHAT,

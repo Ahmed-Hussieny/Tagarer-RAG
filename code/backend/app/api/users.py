@@ -1,6 +1,6 @@
 """User profile and history endpoints."""
 
-from datetime import UTC
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -18,6 +18,38 @@ from app.schemas.query import QueryResponse
 router = APIRouter(prefix="/users", tags=["users"])
 
 
+async def shared_dashboard(db: AsyncSession, user: ClaimsUser, skip: int, limit: int, search: str):
+    """Return shared metadata and aggregate usage only. Private documents stay out."""
+    if not user.is_admin:
+        raise HTTPException(403, "Administrator required")
+    shared = Document.is_shared.is_(True)
+    counts = dict((await db.execute(
+        select(Document.status, func.count()).where(shared).group_by(Document.status)
+    )).all())
+    filters = [shared]
+    if search.strip():
+        filters.append(Document.original_filename.icontains(search.strip(), autoescape=True))
+    total = await db.scalar(select(func.count()).select_from(Document).where(*filters))
+    rows = (await db.execute(
+        select(Document.id, Document.original_filename, Document.page_count, Document.status,
+               Document.created_at, (Document.user_id == user.id).label("owned"))
+        .where(*filters).order_by(Document.created_at.desc(), Document.id)
+        .offset(skip).limit(limit)
+    )).mappings().all()
+    since = datetime.now(UTC) - timedelta(hours=24)
+    queries, credits = (await db.execute(
+        select(func.count(), func.coalesce(func.sum(QueryModel.cost), 0))
+        .where(QueryModel.created_at >= since)
+    )).one()
+    return {
+        "dashboard": True, "total": total, "skip": skip, "limit": limit,
+        "shared": sum(counts.values()), "indexed": counts.get("indexed", 0),
+        "pending": counts.get("processing", 0) + counts.get("pending", 0),
+        "failed": counts.get("failed", 0), "queries": queries, "credits": credits,
+        "items": [dict(row) for row in rows],
+    }
+
+
 @router.get(
     "/me/documents",
     response_model=dict,
@@ -32,6 +64,11 @@ async def list_my_documents(
     current_user: ClaimsUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if request.query_params.get("view") == "shared-dashboard":
+        search = request.query_params.get("q", "")
+        if len(search) > 160:
+            raise HTTPException(400, "Search too long")
+        return await shared_dashboard(db, current_user, skip, limit, search)
     # Total count
     count_q = select(func.count()).select_from(Document).where(Document.user_id == current_user.id)
     total = await db.scalar(count_q)

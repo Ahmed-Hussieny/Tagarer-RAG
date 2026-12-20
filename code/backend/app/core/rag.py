@@ -10,12 +10,14 @@ Provides the full RAG orchestration layer:
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from app.core import library_store as library
 import re
 from dataclasses import dataclass
 from typing import Any
 
-from app.core.llm import LLMBusyError, create_llm
+from app.core.llm import LLMBusyError, LLMProviderError, create_llm
 from app.core.nlp import count_tokens, detect_language, truncate_tokens
 from app.core.retrieval import (
     find_documents_by_title,
@@ -63,6 +65,7 @@ class Citation:
     chunk_index: int
     text_snippet: str
     score: float
+    source_page: int | None = None
     language: str = ""
     document_name: str = ""
     document_title: str = ""
@@ -377,6 +380,7 @@ def extract_citations(
                 document_id=source.document_id,
                 chunk_index=source.chunk_index,
                 text_snippet=source.text[:200],
+                source_page=source.source_page,
                 score=source.score,
                 language=source.language,
                 document_name=source.document_name,
@@ -696,6 +700,7 @@ async def _summarize_named_document(
         }
 
     candidates = await find_documents_by_title(title_query, user_id=user_id)
+    candidates = [*candidates, *await asyncio.to_thread(library.report_ids, title_query)]
     ranked = sorted(
         (
             (
@@ -725,13 +730,20 @@ async def _summarize_named_document(
             "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
         }
 
-    chunks = await get_document_chunks(document["document_id"], user_id=user_id)
+    if library.is_report(document["document_id"]):
+        chunks = await asyncio.to_thread(library.full_report, document["document_id"])
+    else:
+        chunks = await get_document_chunks(document["document_id"], user_id=user_id)
     if not chunks:
         return {
             "answer": "لقيت التقرير، لكن محتواه غير متاح حاليًا. جرّب إعادة رفعه أو فهرسته.",
             "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
         }
 
+    return await _summary_result(query, chunks, document, best_score, model, language)
+
+
+async def _summary_result(query, chunks, document, best_score, model, language):
     answer = await _summarize_chunk_batches(chunks, model=model)
     if not answer:
         raise RuntimeError("Document summarization returned an empty answer")
@@ -750,7 +762,8 @@ async def _summarize_named_document(
             document_name=chunk["document_name"],
             document_title=document.get("document_title") or chunk["document_title"],
             language=chunk["language"],
-            token_count=chunk["token_count"],
+            token_count=chunk.get("token_count", 0),
+            source_page=chunk.get("source_page"),
         )
         for chunk in sampled
     ]
@@ -761,6 +774,7 @@ async def _summarize_named_document(
             "document_title": source.document_title,
             "chunk_index": source.chunk_index,
             "snippet": generate_snippet(source.text, query),
+            "page": source.source_page,
             "score": source.score,
             "language": source.language,
         }
@@ -870,6 +884,7 @@ async def rag_query(
     model: str | None = None,
     user_id: str | None = None,
     catalog_offset: int | None = None,
+    report_id: str | None = None,
 ) -> dict[str, Any]:
     """Execute the full RAG pipeline end-to-end.
 
@@ -950,8 +965,12 @@ async def rag_query(
     requested_catalog = _is_report_catalog_request(query)
     continue_catalog = _is_report_catalog_continuation(query)
     page_offset = 0 if requested_catalog else (catalog_offset or 0) if continue_catalog else None
-    if page_offset is not None:
+    if page_offset is not None and not report_id:
         reports, total = await list_shared_reports(offset=page_offset, limit=REPORTS_PER_PAGE)
+        extra, count = await asyncio.to_thread(
+            library.titles, max(0, page_offset - total), REPORTS_PER_PAGE - len(reports))
+        reports = [*reports, *extra]
+        total += count
         if not reports:
             if total == 0:
                 answer = (
@@ -992,6 +1011,11 @@ async def rag_query(
 
     # Full-document requests need an explicit title lookup and every ordered
     # chunk; semantic top-k search is designed for factual questions instead.
+    if report_id and SUMMARY_INTENT_RE.search(query):
+        chunks = await asyncio.to_thread(library.full_report, report_id)
+        if not chunks:
+            raise ValueError("Report unavailable")
+        return await _summary_result(query, chunks, chunks[0], 1.0, model, language)
     if SUMMARY_INTENT_RE.search(query):
         title_query = _summary_title_from_request(query, history=history)
         return await _summarize_named_document(
@@ -1010,11 +1034,27 @@ async def rag_query(
             search_query = hyde_doc
 
     # Step 2: Search (failures propagate; the API layer maps them to an error status)
-    if use_hybrid:
+    if report_id:
+        results = await asyncio.to_thread(library.passages, search_query, report_id, top_k)
+        if not results:
+            raise ValueError("Report unavailable")
+    elif use_hybrid:
         results = await hybrid_search(query=search_query, top_k=top_k, lang=language, user_id=user_id)
     else:
         results = await search_documents(query=search_query, top_k=top_k, lang=language, user_id=user_id)
 
+    if not report_id and user_id and library.DEFAULT.exists():
+        extra = await asyncio.to_thread(library.passages, search_query, None, top_k)
+        # Preserve native ranking and blend only text matches with enough coverage.
+        extra = [r for r in extra if r["retrieval_score"] >= 0.53]
+        if extra:
+            ordered = []
+            for i in range(max(len(results), len(extra))):
+                if i < len(results):
+                    ordered.append(results[i])
+                if i < len(extra):
+                    ordered.append(extra[i])
+            results = ordered[:top_k]
     # Step 3: Assemble context
     context_string, contexts = assemble_context(results)
 
@@ -1027,6 +1067,8 @@ async def rag_query(
     )
 
     raw_answer = response.get("answer", "")
+    if not raw_answer.strip() or raw_answer.startswith("I'm sorry, I couldn't process your request right now. (Reason:"):
+        raise LLMProviderError("No usable answer from language model")
 
     # Step 6: Extract citations
     citations = extract_citations(raw_answer, contexts)
@@ -1042,6 +1084,7 @@ async def rag_query(
                 "document_title": c.document_title,
                 "chunk_index": c.chunk_index,
                 "snippet": c.text_snippet[:200],
+                "page": c.source_page,
                 "score": c.score,
                 "language": c.language,
             }
@@ -1058,6 +1101,7 @@ async def rag_query(
                 "document_title": ctx.document_title,
                 "chunk_index": ctx.chunk_index,
                 "snippet": snippet,
+                "page": ctx.source_page,
                 "score": ctx.score,
                 "language": ctx.language,
             }

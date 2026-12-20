@@ -1,0 +1,187 @@
+"""One SQLite corpus per deployment. Draft material is never a customer candidate."""
+import re
+import sqlite3
+import time
+from pathlib import Path
+from app.core.report_library import DEFAULT, database, add, parse, bump, norm, clean, LIMIT
+
+def is_report(doc):
+    return isinstance(doc,str) and doc.startswith("lib_")
+
+def version():
+    if not DEFAULT.exists():return ""
+    with database() as db:
+        return db.execute("SELECT revision FROM state WHERE id=1").fetchone()[0]
+
+def visible(ids):
+    if not ids:return True
+    if not DEFAULT.exists():return False
+    with database() as db:
+        return all(db.execute("SELECT 1 FROM docs WHERE id=? AND published=1",(ident,)).fetchone() for ident in ids)
+
+def ingest(files):
+    results=[]
+    with database(create=True) as db:
+        db.execute("BEGIN IMMEDIATE")
+        for name,body in files:
+            note={"filename":name[:250]}
+            try:
+                if not name.lower().endswith(".txt") or "/" in name or "\\" in name or name.startswith(".") or len(name)>250:
+                    raise ValueError("name")
+                report=parse(body,name)
+                status,n=add(db,report)
+                note.update(status=status,flags=report["flags"],chunks=n)
+            except UnicodeError:
+                note.update(status="encoding")
+            except ValueError as e:
+                note.update(status=str(e)[:60])
+            results.append(note)
+        if any(item['status']=="added" for item in results):bump(db)
+        db.commit()
+    return results
+
+def filters(q,public):
+    tokens=tuple(dict.fromkeys(re.findall(r"\w+",norm(q))))[:10]
+    where=" AND ".join(["published=1" if public else "1"]+["instr(norm_title,?)>0"]*len(tokens))
+    return where,tokens
+
+def catalog(q="",offset=0,public=True):
+    if not DEFAULT.exists():
+        return dict(items=[],total=0,**({} if public else dict(published=0,drafts=0,revision="")))
+    where,tokens=filters(q,public)
+    with database() as db:
+        db.execute("BEGIN")
+        fields="id,title,year,category,source,pages,total"
+        if not public:fields+=",filename,published,flags,chunks"
+        result=dict(items=[dict(r) for r in db.execute(
+            "SELECT "+fields+" FROM docs WHERE "+where+(" ORDER BY (instr(norm_title,?)>0) DESC,(instr(title,?)>0) DESC,created DESC,id" if tokens else " ORDER BY created DESC,id")+" LIMIT 15 OFFSET ?",(*tokens,*([norm(q),q] if tokens else []),offset))])
+        result["total"]=db.execute("SELECT count(*) FROM docs WHERE "+where,tokens).fetchone()[0]
+        if not public:
+            result["published"]=db.execute("SELECT count(*) FROM docs WHERE published=1").fetchone()[0]
+            result["drafts"]=db.execute("SELECT count(*) FROM docs WHERE published=0").fetchone()[0]
+            result["revision"]=db.execute("SELECT revision FROM state").fetchone()[0]
+        return result
+
+def visibility(ident,published,revision,all_docs=False):
+    # Prevent bulk confirmation from applying to files added after review.
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute("SELECT revision FROM state").fetchone()[0]!=revision:return None
+        target=1 if published else -1
+        if all_docs:
+            n=db.execute("UPDATE docs SET published=? WHERE published=?",(target,0 if published else 1)).rowcount
+        else:
+            n=db.execute("UPDATE docs SET published=? WHERE id=? AND published!=?",(target,ident,target)).rowcount
+        if n:bump(db)
+        db.commit()
+        return n
+
+SKIP=set(norm("هو هي هم الذي التي ماذا كانت كان هل لماذا أين متى إلى على وما وكيف هذا هذه ذلك حال حسب التقرير تقرير تقارير عام لعام فيه عنه عن من إلى في مع ما كم اين ايه مين فين عايز اريد اعرف عند قبل بعد ممكن فقط the this that what who where when which was were from with how for and are").split())
+def keywords(q):
+    words=re.findall(r"\w{3,}",norm(q))
+    keys=[]
+    for w in words:
+        if w in SKIP:continue
+        if w.startswith("ال") and len(w)>4:w=w[2:]
+        if w not in keys:keys.append(w[:48])
+    return keys[:10]
+
+def label(row):
+    name=row["title"]
+    if row["year"] and row["year"] not in name:name+=" · "+row["year"]
+    return name
+
+def entry(row,score):
+    return dict(id="txt-"+str(row["id"]),document_id=row["doc"],chunk_index=row["part"],
+                page=row["page"],text=row["body"],file=label(row),similarity=score,
+                unpaged="unpaged" in row["flags"])
+
+def find(q,scope=None,count=8):
+    if not DEFAULT.exists():return []
+    keys=keywords(q)
+    with database() as db:
+        db.execute("BEGIN")
+        if not db.execute("SELECT 1 FROM docs WHERE published=1 LIMIT 1").fetchone():return []
+        base="""SELECT p.id,p.doc,p.page,p.part,p.body,d.title,d.year,d.flags
+                FROM passages p JOIN docs d ON d.id=p.doc """
+        if scope:
+            # Work on one authorized document without ranking the whole collection.
+            import heapq
+            sql=base+" WHERE d.id=? AND d.published=1"
+            def ranked():
+                for row in db.execute(sql,(scope,)):
+                    body=norm(row["body"])
+                    hits=sum(k in body for k in keys)
+                    density=sum(min(3,body.count(k)) for k in keys)
+                    score=(hits+.07*density)/max(1,len(keys))
+                    yield score,-row["part"],row
+            return [entry(r,min(.85,.36+.44*s)) for s,_,r in heapq.nlargest(count,ranked())]
+        if not keys:return []
+        # Query terms are built solely from word tokens. Restrict first, then rank.
+        opts=['("'+k+'" OR "ال'+k+'")' if re.search("[ء-ي]",k) else '"'+k+'"' for k in keys]
+        patterns=[" AND ".join(opts)]
+        if len(opts)>2:patterns.append(" AND ".join(opts[-min(3,len(opts)-1):]))
+        if len(opts)>1:patterns.append(" OR ".join(opts))
+        sql=base+""" JOIN terms ON terms.rowid=p.id
+            WHERE terms MATCH ? AND d.published=1 ORDER BY rank LIMIT ?"""
+        output=[]
+        seen=set()
+        deadline=time.monotonic()+2.8
+        db.set_progress_handler(lambda: int(time.monotonic()>deadline),5000)
+        try:
+            for match in patterns:
+                for row in db.execute(sql,(match,max(24,count*3))):
+                    k=row["doc"],row["page"]
+                    if k in seen:continue
+                    body=norm(row["body"])
+                    coverage=sum(term in body for term in keys)/len(keys)
+                    if coverage<.27 and len(keys)>2:continue
+                    seen.add(k)
+                    output.append(entry(row,.32+.45*coverage))
+                    if len(output)>=count:return output
+                if len(output)>=min(count,3):break
+        except sqlite3.OperationalError as e:
+            if "interrupted" not in str(e):raise
+        finally:
+            db.set_progress_handler(None,0)
+        return output
+
+
+def as_full(item):
+    """Use the standard Full context and citation contract."""
+    return dict(document_id=item["document_id"], document_name=item["file"],
+                document_title=item["file"], chunk_index=item["chunk_index"],
+                source_page=None if item["unpaged"] else item["page"],
+                text=item["text"], retrieval_score=item["similarity"],
+                language="ar")
+
+
+def passages(question, scope, limit):
+    return [as_full(row) for row in find(question, scope, limit)]
+
+
+def report_ids(title):
+    if not title or not DEFAULT.exists():
+        return []
+    return [dict(document_id=row["id"], document_name=row["title"], document_title=row["title"])
+            for row in catalog(title)["items"]]
+
+
+def full_report(ident):
+    if not DEFAULT.exists():
+        return []
+    with database() as db:
+        rows = db.execute("""SELECT p.*, d.title, d.year, d.flags FROM passages p
+          JOIN docs d ON p.doc=d.id WHERE d.id=? AND d.published=1 ORDER BY p.part""", (ident,))
+        return [as_full(entry(row, 1.0)) for row in rows]
+
+
+def titles(offset, limit):
+    if not DEFAULT.exists():
+        return [], 0
+    with database() as db:
+        db.execute("BEGIN")
+        total = db.execute("SELECT count(*) FROM docs WHERE published=1").fetchone()[0]
+        rows = db.execute("""SELECT title,year FROM docs WHERE published=1
+            ORDER BY created DESC,id LIMIT ? OFFSET ?""", (limit, offset))
+        return [{"document_title": label(row)} for row in rows], total
