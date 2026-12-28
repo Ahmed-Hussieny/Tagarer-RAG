@@ -145,7 +145,7 @@ def assemble_context(
     for i, res in enumerate(results):
         doc_id = res.get("document_id", "unknown")
         chunk_idx = res.get("chunk_index", 0)
-        text = res.get("text", "").strip()
+        text = strip_ocr_page_markers(res.get("text", ""))
         # retrieval_score = real similarity (cosine / ts_rank); "score" may be
         # a fused RRF rank score, which is NOT a similarity signal.
         score = res.get("retrieval_score", res.get("score", 0.0))
@@ -391,10 +391,29 @@ def extract_citations(
     return citations
 
 
+_OCR_PAGE_TAG = re.compile(
+    r"(?:\\?<|&lt;){3}[ \t]*(?:(?:END|START|BEGIN)[ \t]+)?PAGE[ \t]+"
+    r"\d+(?:[ \t]*/[ \t]*\d+)?[ \t]*(?:\\?>|&gt;){3}",
+    re.IGNORECASE,
+)
+_OCR_PAGE_LINE = re.compile(
+    rf"(?im)^[ \t]*(?:{_OCR_PAGE_TAG.pattern}|"
+    r"[-=]{2,}[ \t]*(?:صفحة|الصفحة|page)[ \t]+\d+"
+    r"(?:[ \t]*/[ \t]*\d+)?[ \t]*[-=]{2,})[ \t]*\r?(?:\n|$)"
+)
+_OCR_PAGE_INLINE = re.compile(rf"(?:[ \t]*{_OCR_PAGE_TAG.pattern})+[ \t]*", re.IGNORECASE)
+
+
+def strip_ocr_page_markers(text: str) -> str:
+    text = _OCR_PAGE_LINE.sub("", text)
+    return _OCR_PAGE_INLINE.sub(" ", text).strip()
+
+
 def format_answer_for_display(answer: str) -> str:
     """Remove model-only citations and Markdown artifacts from user-facing text."""
     if not answer:
         return ""
+    answer = strip_ocr_page_markers(answer)
     text = re.sub(r"\[Doc\s+\d+(?:\s*,\s*Chunk\s+\d+)?\]", "", answer, flags=re.IGNORECASE)
     text = re.sub(r"\[([^\]]+)\]\((?:https?://)?[^)]+\)", r"\1", text)
     text = re.sub(r"(?<!\\)\*\*(.*?)\*\*|(?<!\\)__(.*?)__", lambda m: m.group(1) or m.group(2), text)
@@ -419,73 +438,28 @@ def generate_snippet(
     query: str,
     max_chars: int = SNIPPET_MAX_CHARS,
 ) -> str:
-    """Extract a relevant snippet around the best matching portion of text.
+    """Return a bounded excerpt, excluding OCR lines made only of separators."""
+    if max_chars <= 0 or not text:
+        return ""
+    leading_rule = re.compile(r"^(?:[-_=.─━•·…–—] *){4,}")
+    lines = [leading_rule.sub("", " ".join(line.split())) for line in strip_ocr_page_markers(text).splitlines()]
+    clean = "\n".join(line for line in lines if any(ch.isalnum() for ch in line))
+    if len(clean) <= max_chars:
+        return clean
 
-    Finds the sentence in `text` that best matches `query`, then extracts
-    a window of ~max_chars around it.
-
-    Args:
-        text: Source chunk text.
-        query: User query to match against.
-        max_chars: Maximum length of the snippet.
-
-    Returns:
-        Truncated snippet string with ellipsis if needed.
-    """
-    if not text or not query:
-        return (text or "")[:max_chars]
-
-    # If text is shorter than max_chars, return it
-    if len(text) <= max_chars:
-        return text
-
-    # Split into sentences (simple regex)
-    sentences = re.split(r"(?<=[.!?])\s+", text)
-    if not sentences:
-        return text[:max_chars] + "..."
-
-    # Score each sentence by word overlap with query
-    query_words = set(query.lower().split())
-    best_idx = 0
-    best_score = 0
-
-    for i, sentence in enumerate(sentences):
-        sentence_words = set(sentence.lower().split())
-        overlap = len(query_words & sentence_words)
-        if overlap > best_score:
-            best_score = overlap
-            best_idx = i
-
-    # Build a window around the best sentence
-    snippet_parts: list[str] = []
-    char_count = 0
-
-    # Add surrounding sentences for context
-    start = max(0, best_idx - 1)
-    end = min(len(sentences), best_idx + 2)
-
-    for i in range(start, end):
-        sentence = sentences[i]
-        sentence_len = len(sentence)
-
-        if char_count + sentence_len > max_chars:
-            remaining = max_chars - char_count
-            if remaining > 20:
-                snippet_parts.append(sentence[:remaining] + "...")
-            break
-
-        if i > start:
-            snippet_parts.append(" ")
-        snippet_parts.append(sentence)
-        char_count += sentence_len + 1
-
-    snippet = "".join(snippet_parts).strip()
-
-    # Add ellipsis if we truncated
-    if end < len(sentences):
-        snippet += "..."
-
-    return snippet[:max_chars]
+    sentences = re.split(r"(?<=[.!?؟])\s+|\n+", clean)
+    query_words = set(re.findall(r"[^\W_]+", query.casefold()))
+    best = max(range(len(sentences)), key=lambda index: len(
+        query_words.intersection(re.findall(r"[^\W_]+", sentences[index].casefold()))
+    ))
+    focused = sentences[best]
+    if len(focused) > max_chars:
+        return focused[:max_chars - 1].rstrip() + "…" if max_chars > 1 else focused[:1]
+    end = best + 1
+    while end < len(sentences) and len(focused) + len(sentences[end]) + 1 <= max_chars:
+        focused += " " + sentences[end]
+        end += 1
+    return focused
 
 
 # ---------------------------------------------------------------------------
@@ -634,7 +608,9 @@ async def _summarize_chunk_batches(chunks: list[dict[str, Any]], model: str | No
         if group and all(part.get("_summary") for part in group):
             text = "\n\n".join(part["_summary"] for part in group)
         else:
-            text = "\n\n".join(f"[مقطع {part['chunk_index']}]\n{part['text']}" for part in group)
+            text = "\n\n".join(
+                f"[مقطع {part['chunk_index']}]\n{strip_ocr_page_markers(part['text'])}" for part in group
+            )
         if final:
             instruction = (
                 "اجمع الملخصات التالية في ملخص عربي واضح وشامل للتقرير. نظّم الأفكار في فقرات قصيرة "
@@ -744,7 +720,7 @@ async def _summarize_named_document(
 
 
 async def _summary_result(query, chunks, document, best_score, model, language):
-    answer = await _summarize_chunk_batches(chunks, model=model)
+    answer = strip_ocr_page_markers(await _summarize_chunk_batches(chunks, model=model))
     if not answer:
         raise RuntimeError("Document summarization returned an empty answer")
 
@@ -1074,7 +1050,8 @@ async def rag_query(
     citations = extract_citations(raw_answer, contexts)
     answer = format_answer_for_display(raw_answer)
 
-    # Build sources list for response
+    # Select an excerpt from the original context before truncation.
+    context_text = {(ctx.document_id, ctx.chunk_index): ctx.text for ctx in contexts}
     sources_list = []
     for c in citations:
         sources_list.append(
@@ -1083,7 +1060,9 @@ async def rag_query(
                 "document_name": c.document_name,
                 "document_title": c.document_title,
                 "chunk_index": c.chunk_index,
-                "snippet": c.text_snippet[:200],
+                "snippet": generate_snippet(
+                    context_text.get((c.document_id, c.chunk_index), c.text_snippet), query
+                ),
                 "page": c.source_page,
                 "score": c.score,
                 "language": c.language,

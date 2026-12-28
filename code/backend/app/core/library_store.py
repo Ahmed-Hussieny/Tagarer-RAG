@@ -94,7 +94,7 @@ def label(row):
 def entry(row,score):
     return dict(id="txt-"+str(row["id"]),document_id=row["doc"],chunk_index=row["part"],
                 page=row["page"],text=row["body"],file=label(row),similarity=score,
-                unpaged="unpaged" in row["flags"])
+                unpaged="unpaged" in row["flags"], filename=row["filename"])
 
 def find(q,scope=None,count=8):
     if not DEFAULT.exists():return []
@@ -102,7 +102,7 @@ def find(q,scope=None,count=8):
     with database() as db:
         db.execute("BEGIN")
         if not db.execute("SELECT 1 FROM docs WHERE published=1 LIMIT 1").fetchone():return []
-        base="""SELECT p.id,p.doc,p.page,p.part,p.body,d.title,d.year,d.flags
+        base="""SELECT p.id,p.doc,p.page,p.part,p.body,d.title,d.year,d.flags,d.filename
                 FROM passages p JOIN docs d ON d.id=p.doc """
         if scope:
             # Work on one authorized document without ranking the whole collection.
@@ -149,7 +149,7 @@ def find(q,scope=None,count=8):
 
 def as_full(item):
     """Use the standard Full context and citation contract."""
-    return dict(document_id=item["document_id"], document_name=item["file"],
+    return dict(document_id=item["document_id"], document_name=item["filename"],
                 document_title=item["file"], chunk_index=item["chunk_index"],
                 source_page=None if item["unpaged"] else item["page"],
                 text=item["text"], retrieval_score=item["similarity"],
@@ -171,7 +171,7 @@ def full_report(ident):
     if not DEFAULT.exists():
         return []
     with database() as db:
-        rows = db.execute("""SELECT p.*, d.title, d.year, d.flags FROM passages p
+        rows = db.execute("""SELECT p.*, d.title, d.year, d.flags, d.filename FROM passages p
           JOIN docs d ON p.doc=d.id WHERE d.id=? AND d.published=1 ORDER BY p.part""", (ident,))
         return [as_full(entry(row, 1.0)) for row in rows]
 

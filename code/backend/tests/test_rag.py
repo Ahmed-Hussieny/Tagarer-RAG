@@ -161,6 +161,28 @@ class TestGenerateSnippet:
         snippet = generate_snippet(text, "profit margins growth")
         assert "profit margins" in snippet
 
+    def test_ocr_dividers_are_not_snippets(self):
+        assert generate_snippet("----\n_ _ _\n•\n━ ━", "تقرير") == ""
+
+    def test_ocr_separators_do_not_hide_readable_text(self):
+        text = "----\n" * 100 + "ارتفع عدد السكان إلى ٣٤٫١ مليون.\n-\n"
+        assert generate_snippet(text, "عدد السكان") == "ارتفع عدد السكان إلى ٣٤٫١ مليون."
+
+    def test_long_opening_does_not_hide_relevant_sentence(self):
+        text = "مقدمة عامة " * 80 + ".\nبلغ عدد السكان ٣٤٫١ مليون."
+        assert "بلغ عدد السكان ٣٤٫١ مليون." in generate_snippet(text, "عدد السكان")
+
+    def test_strips_ocr_page_tags_but_keeps_prose_references(self):
+        text = "<<<END PAGE 62>>>\n<<<PAGE 63/99>>>\nراجع الصفحة ٦٣ من التقرير.\n--- صفحة ٦٤ ---"
+        assert generate_snippet(text, "راجع") == "راجع الصفحة ٦٣ من التقرير."
+        assert generate_snippet("<<<PAGE 2/3>>>\n--- صفحة ٢ ---", "تقرير") == ""
+
+    def test_strips_escaped_page_tags_inline(self):
+        from app.core.rag import format_answer_for_display
+
+        assert format_answer_for_display(r"النتيجة \<\<\<END PAGE 62>>> ٤٠٪") == "النتيجة ٤٠٪"
+        assert format_answer_for_display("&lt;&lt;&lt;PAGE 3/9&gt;&gt;&gt;\nنتيجة التقرير") == "نتيجة التقرير"
+
     def test_none_text(self):
         assert generate_snippet(None, "query") == ""
 

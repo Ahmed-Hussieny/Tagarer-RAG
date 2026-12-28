@@ -92,6 +92,11 @@ async def add_credits(
         raise ValueError(f"User {user_id} not found")
 
     balance_before = user.credit_balance
+    # A concurrent request may have posted this idempotency key while we waited.
+    existing = await get_transaction_by_idempotency_key(idempotency_key, db)
+    if existing is not None:
+        return existing
+
     balance_after = round(balance_before + amount, 4)
 
     # 3. Update balance
