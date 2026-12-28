@@ -512,6 +512,25 @@ ACKNOWLEDGMENT_RE = re.compile(
     r"yes|yeah|yep|ok|okay|sure|thanks)$",
     re.IGNORECASE,
 )
+GREETING = (
+    r"(?:السلام عليكم(?: ورحمة الله(?: وبركاته)?)?|سلام عليكم|وعليكم السلام|"
+    r"مرحبا(?: بك)?|اهلا(?: وسهلا)?|هلا(?: والله)?|هاي|هالو|"
+    r"hi|hello|hey|hi there|hello there)"
+)
+WELLBEING = (
+    r"(?:عامل(?:ة|ه)? ايه|ازيك|ازي حضرتك|اخبارك ايه|ايه اخبارك|"
+    r"كيف حالك|كيفك|كيف الحال|شلونك|شو اخبارك|طمني عليك|"
+    r"how are you(?: doing)?|how are things|how s it going|what s up)"
+)
+SOCIAL_TURNS = (
+    (re.compile(rf"(?:{GREETING} )?(?:انت )?{WELLBEING}(?: انت)?"), "أنا بخير، شكرًا لسؤالك! كيف حالك؟"),
+    (re.compile(r"(?:و)?(?:ال)?سلام عليكم(?: ورحمة الله(?: وبركاته)?)?"), "وعليكم السلام! كيف يمكنني مساعدتك؟"),
+    (re.compile(r"صباح (?:الخير|النور)|good morning"), "صباح النور! كيف يمكنني مساعدتك؟"),
+    (re.compile(r"مساء (?:الخير|النور)|good (?:afternoon|evening)"), "مساء النور! كيف يمكنني مساعدتك؟"),
+    (re.compile(GREETING), "مرحبًا! كيف يمكنني مساعدتك اليوم؟"),
+    (re.compile(r"شكرا(?: جزيلا| لك| جدا)?|متشكر(?: جدا)?|تسلم|مشكور|thank you(?: so much)?|thanks(?: a lot)?"),
+     "على الرحب والسعة!"),
+)
 SUMMARY_FILLER_RE = re.compile(
     r"\b(?:please|the|this|that|document|report|for me|of|briefly|in detail)\b|"
     r"(?<![\u0600-\u06ff])(?:من فضلك|لو سمحت|ممكن|هذا|هذه|ده|دي|لي|عن|التقرير|تقرير|الملف|ملف|السنوي|سنوي|لعام|عام|باختصار|بالتفصيل|تعرف|تساعدني|تقدر|ايه|إيه|فيه)(?![\u0600-\u06ff])",
@@ -560,6 +579,14 @@ def _is_report_catalog_request(query: str) -> bool:
 def _is_acknowledgment(query: str) -> bool:
     normalized = re.sub(r"[\s.!؟?،,؛;]+", "", query.casefold())
     return bool(ACKNOWLEDGMENT_RE.fullmatch(normalized))
+
+
+def _social_reply(query: str) -> str | None:
+    """Match a complete social turn so a greeting followed by a question still searches."""
+    normalized = query.casefold().translate(str.maketrans("أإآٱ", "اااا"))
+    normalized = re.sub(r"[\u0640\u064b-\u065f\u0670]", "", normalized)
+    normalized = re.sub(r"[\W_]+", " ", normalized).strip()
+    return next((answer for pattern, answer in SOCIAL_TURNS if pattern.fullmatch(normalized)), None)
 
 
 def _is_report_catalog_continuation(query: str) -> bool:
@@ -891,6 +918,19 @@ async def rag_query(
             "sources": [],
             "model": model,
             "language": "en",
+        }
+
+    social_reply = _social_reply(query)
+    if social_reply:
+        return {
+            "answer": social_reply,
+            "sources": [],
+            "all_contexts": [],
+            "model": None,
+            "language": "ar",
+            "usage": {},
+            "confidence": 1.0,
+            "needs_human": False,
         }
 
     # Step 1: Detect language

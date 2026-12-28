@@ -1,3 +1,7 @@
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
 from app.api.chat import ChatIn, choose_chat_top_k
 from app.core import rag
 from app.core.rag import (
@@ -64,6 +68,41 @@ async def test_acknowledgment_gets_a_direct_reply_without_search(monkeypatch):
     assert result["sources"] == []
     assert result["needs_human"] is False
     assert "اسألني عن التقرير" in result["answer"]
+
+
+@pytest.mark.parametrize(("message", "expected"), [
+    ("عامل إيه؟", "أنا بخير"),
+    ("إزّيك؟", "أنا بخير"),
+    ("Hi 👋", "مرحبًا"),
+    ("السلام عليكم، كيف حالك؟", "أنا بخير"),
+    ("صباح الخير!", "صباح النور"),
+    ("Thank you!", "على الرحب والسعة"),
+])
+@pytest.mark.parametrize("report_id", [None, "selected-report"])
+async def test_social_turn_skips_retrieval_and_model(monkeypatch, message, expected, report_id):
+    search = AsyncMock(side_effect=AssertionError("Unexpected search"))
+    model = Mock(side_effect=AssertionError("Unexpected model call"))
+    monkeypatch.setattr(rag, "hybrid_search", search)
+    monkeypatch.setattr(rag.library, "passages", search)
+    monkeypatch.setattr(rag, "create_llm", model)
+    result = await rag.rag_query(
+        message, use_hybrid=True, report_id=report_id,
+        history=[{"role": "user", "content": "ما عدد المطارات في التقرير؟"}],
+    )
+    assert result["answer"].startswith(expected)
+    assert result["sources"] == result["all_contexts"] == []
+    assert result["needs_human"] is False
+    assert result["model"] is None
+
+
+@pytest.mark.parametrize("message", ["Hi, what is the number of airports?", "أهلًا، كم عدد المطارات؟"])
+async def test_greeting_with_a_question_still_searches(monkeypatch, message):
+    search = AsyncMock(return_value=[])
+    monkeypatch.setattr(rag, "hybrid_search", search)
+    monkeypatch.setattr(rag, "generate_answer", AsyncMock(return_value={"answer": "الإجابة"}))
+    await rag.rag_query(message, use_hybrid=True)
+    search.assert_awaited_once()
+    assert search.await_args.kwargs["query"] == message
 
 
 async def test_report_catalog_uses_authoritative_paged_list_without_semantic_search(monkeypatch):
