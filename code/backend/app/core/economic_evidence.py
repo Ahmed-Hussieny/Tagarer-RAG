@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 import re
 
-from app.core import library_store as library, research_flow, table_research
+from app.core import fiscal_revenue, library_store as library, research_flow, table_research
 from app.core.report_library import norm
 
 _YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
@@ -369,6 +369,9 @@ def answer(question, language, report_id=None, *, today=None):
     ar = language == "ar"
     if re.search(r"^لماذا|^why|مستهدفات.*تحققت|اسم التقرير|ما المصدر", q):
         return None
+    revenue = fiscal_revenue.answer(question, language, report_id)
+    if revenue is not None:
+        return revenue
     result = None
     if re.search(r"بطالة|unemployment", q) and not research_flow.is_study(q):
         result = _jobs(q, report_id, ar)
