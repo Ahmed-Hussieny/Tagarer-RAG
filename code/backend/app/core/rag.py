@@ -19,7 +19,7 @@ from typing import Any
 
 from app.core.llm import LLMBusyError, LLMProviderError, create_llm
 from app.core.nlp import count_tokens, detect_language, truncate_tokens
-from app.core import indicators
+from app.core import indicators, table_research
 from app.core.comparison import compare, comparison_request
 from app.core.research import different_period_lengths, plan_research, select_evidence
 from app.core.retrieval import (
@@ -1233,6 +1233,10 @@ async def rag_query(
     search_query = _contextual_search_query(query, history)
     if user_id and not report_id and library.DEFAULT.exists() and comparison_request(query):
         return await asyncio.to_thread(compare, query, language)
+    if user_id and library.DEFAULT.is_file() and table_research.table_request(query) and not table_research.population_query(query):
+        answer_from_table=await asyncio.to_thread(table_research.columns, query,language,report_id)
+        if answer_from_table is not None:
+            return answer_from_table
     if user_id and (study := indicators.plan(query)):
         verified = await indicators.investigate(study, language, user_id, report_id)
         if verified is not None:

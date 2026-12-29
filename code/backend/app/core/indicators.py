@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from itertools import combinations
 
-from app.core import library_store as library
+from app.core import library_store as library, stat_index, table_research
 from app.core.comparison import _STAGE, _YEAR, _SAUDI, _FORECAST, _OTHER
 from app.core.report_library import norm
 from app.core.research import _PERIODS
@@ -129,6 +129,7 @@ _PERIOD = {
 
 
 def period(s):
+    s = s.replace("للربع", "الربع").replace("للنصف", "النصف")
     labels = [label for label, pattern in _PERIODS if pattern.search(s)]
     return labels[0] if len(labels) == 1 else None if labels or _PART.search(s) else ""
 
@@ -158,6 +159,8 @@ class Plan:
 def plan(query):
     q = " ".join(norm(query).split()).replace("البطاله", "البطالة").replace("السعوديه", "السعودية")
     years = tuple(sorted(set(_YEAR.findall(q))))
+    if table_research.population_query(q) and re.search(r"نمو|growth|توقع|projected|projection|forecast", q):
+        return Plan((next(m for m in METRICS if m.english=="Population"),),years,"",False,q)
     part = period(q)
     if (
         part is None
@@ -518,6 +521,8 @@ def scan(p, report_id):
     if not library.DEFAULT.is_file():
         return facts, checked
     with library.database() as db:
+        db.execute("BEGIN")
+        indexed=stat_index.attach(db)
         for metric in p.metrics:
             phrases = ['"' + norm(alias).replace('"', '""') + '"' for alias in metric.aliases]
             for year in p.years or ("",):
@@ -526,6 +531,9 @@ def scan(p, report_id):
                     FROM terms JOIN passages p ON p.id=terms.rowid JOIN docs d ON d.id=p.doc
                     WHERE terms MATCH ? AND d.published=1"""
                 args = [expr]
+                if indexed:
+                    sql+=" AND EXISTS (SELECT 1 FROM stats.signals sig WHERE sig.pid=p.id AND instr(sig.years,?)>0)"
+                    args.append(year)
                 if report_id:
                     sql += " AND d.id=?"
                     args.append(report_id)
@@ -756,6 +764,11 @@ def render(p, chosen, checked, language):
 async def investigate(p, language, user_id, report_id):
     facts, checked = await asyncio.to_thread(scan, p, report_id)
     chosen = choose(facts, p)
+    population=table_research.population_query(p.question)
+    wants_growth=population and table_research._GROWTH.search(p.question)
+    if population and library.DEFAULT.is_file() and (not chosen or re.search("توقع|projection|forecast",p.question)):
+        projection=await asyncio.to_thread(table_research.projections,p.question,language,report_id)
+        if projection:return projection
     if not report_id and (len(chosen) < len(p.metrics) or any(len(v) < len(p.years) for v in chosen.values())):
         from app.core.retrieval import _fts_leg
         from app.core.report_library import PAGE, END
@@ -800,4 +813,7 @@ async def investigate(p, language, user_id, report_id):
                 break
     if not checked and not p.cross and not library.DEFAULT.is_file():
         return None  # retain ordinary retrieval for open-ended or non-numeric wording
-    return render(p, chosen, checked, language)
+    response=render(p, chosen, checked, language)
+    if wants_growth:
+        response["answer"]+="\n\n"+("لم أتحقق من معدل النمو السنوي أو من قيمتين متتاليتين متكافئتين لحسابه." if language=="ar" else "I could not verify the annual growth rate or two comparable consecutive observations.")
+    return response

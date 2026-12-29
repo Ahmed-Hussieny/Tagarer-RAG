@@ -18,6 +18,7 @@ from app.core.embeddings import generate_embedding
 from app.core.llm import LLMBusyError
 from app.core.query_log import log_query
 from app.core.indicators import plan
+from app.core.table_research import table_request
 from app.core.comparison import comparison_request
 from app.core.rag import compute_confidence, rag_query
 from app.core.rate_limiter import limiter
@@ -106,7 +107,7 @@ async def ask(
         "use_hyde": body.use_hyde,
         "user_id": current_user.id,
     }
-    use_cache = not body.history and not comparison_request(body.query) and not plan(body.query)
+    use_cache = not body.history and not comparison_request(body.query) and not plan(body.query) and not table_request(body.query)
     query_embedding, cached = None, None
     if use_cache:
         try:
