@@ -19,6 +19,7 @@ from typing import Any
 
 from app.core.llm import LLMBusyError, LLMProviderError, create_llm
 from app.core.nlp import count_tokens, detect_language, truncate_tokens
+from app.core.research import different_period_lengths, plan_research, select_evidence
 from app.core.retrieval import (
     find_documents_by_title,
     get_document_chunks,
@@ -55,6 +56,8 @@ class Context:
     source_page: int | None = None
     token_count: int = 0
     document_title: str = ""
+    publisher: str = ""
+    edition_year: str = ""
 
 
 @dataclass
@@ -153,6 +156,8 @@ def assemble_context(
         page = res.get("source_page", None)
         document_name = res.get("document_name", "")
         document_title = res.get("document_title", "")
+        publisher = res.get("publisher") or ""
+        edition_year = res.get("edition_year") or ""
 
         if not text:
             continue
@@ -161,6 +166,11 @@ def assemble_context(
         marker = f"[Doc {len(contexts) + 1}, Chunk {chunk_idx}]"
         if document_title or document_name:
             marker += f" {document_title or document_name}"
+        metadata = [f"publisher: {publisher}" if publisher else "",
+                    f"catalog year (not necessarily the statistic year): {edition_year}" if edition_year else "",
+                    f"PDF page: {page}" if page else ""]
+        if any(metadata):
+            marker += " | " + " | ".join(value for value in metadata if value)
         entry = f"{marker}\n{text}\n"
 
         entry_tokens = count_tokens(entry)
@@ -184,6 +194,8 @@ def assemble_context(
                         language=lang,
                         source_page=page,
                         token_count=count_tokens(truncated),
+                        publisher=publisher,
+                        edition_year=edition_year,
                     )
                 )
             break
@@ -200,6 +212,8 @@ def assemble_context(
                 language=lang,
                 source_page=page,
                 token_count=token_count,
+                publisher=publisher,
+                edition_year=edition_year,
             )
         )
         total_tokens += entry_tokens
@@ -494,7 +508,7 @@ def _guard_figures(
     if not use_excerpt and _figures(answer) <= supported:
         return answer
 
-    excerpts = list(dict.fromkeys(source["snippet"] for source in citations if source["snippet"]))[:3]
+    excerpts = list(dict.fromkeys(source["snippet"] for source in citations if source["snippet"]))[:4]
     if not excerpts:
         return (
             "لم أجد في المقاطع المتاحة ما يكفي لتوثيق الأرقام المطلوبة."
@@ -505,6 +519,40 @@ def _guard_figures(
         if language == "ar" else "The cited passages do not establish every requested figure. Here is the relevant evidence:"
     )
     return intro + "\n\n" + "\n\n".join(f"• {excerpt}" for excerpt in excerpts)
+
+
+def _has_unsupported_numeric_claim(answer: str, query: str, contexts: list[Context]) -> bool:
+    """Check figures against the passages cited with that claim, not the full answer."""
+    # Keep citations placed just after end punctuation attached to the claim.
+    marker = _CITATION_GROUP.pattern
+    attached = re.sub(rf"([.!؟?])\s+({marker})", r" \2\1", answer, flags=re.IGNORECASE)
+    requested_years = {year for year in _figures(query) if re.fullmatch(r"(?:19|20)\d{2}", year)}
+    context_text = {(ctx.document_id, ctx.chunk_index): ctx.text for ctx in contexts}
+    def signed_figures(value: str) -> set[tuple[str, str]]:
+        value = value.translate(_NUMBER_TRANSLATION).replace("−", "-")
+        return {(sign, next(iter(_figures(figure))))
+                for sign, figure in re.findall(r"(?<![\d-])([+-])\s*(\d+(?:[.,]\d+)?)", value)}
+
+    for part in re.split(r"(?<=[.!؟?؛])\s+|\n+", attached):
+        claim = _CITATION_GROUP.sub("", part)
+        figures = _figures(claim)
+        if not figures:
+            continue
+        citations = extract_citations(part, contexts)
+        if not citations and figures <= requested_years and re.search(
+            r"لم (?:أجد|يتوفر)|غير متاح|لا (?:أجد|تتوفر|توجد)|couldn.t (?:find|verify)|not available|no (?:data|figure|evidence)",
+            part, re.IGNORECASE,
+        ):
+            continue
+        supported = set()
+        signed = set()
+        for citation in citations:
+            evidence = context_text[(citation.document_id, citation.chunk_index)]
+            supported.update(_figures(evidence))
+            signed.update(signed_figures(evidence))
+        if figures - supported or signed_figures(claim) - signed:
+            return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -1181,6 +1229,7 @@ async def rag_query(
 
     # Step 1.6: HyDE — search using the hypothetical document instead of the raw query
     search_query = _contextual_search_query(query, history)
+    facets = plan_research(search_query)
     if use_hyde:
         hyde_doc = await hyde_generate(search_query, model=model)
         if hyde_doc:
@@ -1219,8 +1268,44 @@ async def rag_query(
                     seen_text.add(body)
                     unique.setdefault((row["document_id"], row["chunk_index"]), row)
             results = list(unique.values())[:top_k]
-    # Step 3: Assemble context
-    context_string, contexts = assemble_context(results, max_tokens=6000 if top_k >= 12 else DEFAULT_MAX_CONTEXT_TOKENS)
+    research_checks = ""
+    reserved = []
+    if facets:
+        if report_id or (user_id and library.DEFAULT.exists()):
+            candidates = await asyncio.gather(*(
+                asyncio.to_thread(library.research_passages, facet.search_query, facet.year, report_id,
+                                  subject=facet.subject_term)
+                for facet in facets
+            ))
+        else:
+            candidates = [[] for _ in facets]
+        reserved, research_checks = select_evidence(facets, candidates, results)
+        if not reserved and all(facet.year for facet in facets):
+            answer = (
+                "لم أجد في المقاطع المفهرسة دليلًا كافيًا يطابق المؤشر والفترة المطلوبين."
+                if language == "ar" else
+                "I couldn’t verify the requested measure and period in the indexed passages."
+            )
+            return {"answer": answer, "sources": [], "all_contexts": [], "model": None,
+                    "language": language, "usage": {}}
+        unique = {}
+        seen_text = set()
+        # For a comparison, unrelated general hits compete for context and
+        # tempt the model to fill gaps. General hits have already been scored.
+        ranked = reserved if len(facets) > 1 else [*reserved, *results]
+        for row in ranked:
+            body = " ".join(row.get("text", "").split())
+            if body and body not in seen_text:
+                seen_text.add(body)
+                unique.setdefault((row["document_id"], row["chunk_index"]), row)
+        results = list(unique.values())[:top_k]
+
+    # Leave room for evidence on both sides of a comparison.
+    context_string, contexts = assemble_context(
+        results, max_tokens=6000 if top_k >= 12 or len(facets) > 1 else DEFAULT_MAX_CONTEXT_TOKENS,
+    )
+    if research_checks and contexts:
+        context_string = f"{research_checks}\n\n{context_string}"
 
     # Step 4-5: Generate answer
     response = await generate_answer(
@@ -1236,7 +1321,18 @@ async def rag_query(
 
     # Step 6: Extract citations
     citations = extract_citations(raw_answer, contexts)
-    use_excerpt = False
+    answer = format_answer_for_display(raw_answer)
+    use_excerpt = _has_unsupported_numeric_claim(raw_answer, query, contexts)
+    incomparable = different_period_lengths(facets)
+    if incomparable and re.search(
+        r"^(?:نعم[،,]?\s*)?(?:يوجد|هناك)\s+تعارض|^(?:yes[,.]?\s*)?(?:the figures conflict|there is a conflict)",
+        answer, re.IGNORECASE,
+    ):
+        use_excerpt = True
+    if (not citations or use_excerpt) and len(facets) > 1 and reserved:
+        markers = " ".join(f"[Doc {index}]" for index in range(1, 1 + min(len(facets), len(contexts))))
+        citations = extract_citations(markers, contexts)
+        use_excerpt = True
     if not citations and refined and refined[0]["retrieval_score"] >= 0.73:
         best = refined[0]
         for index, ctx in enumerate(contexts, start=1):
@@ -1245,13 +1341,13 @@ async def rag_query(
                 citations = extract_citations(f"[Doc {index}]", contexts)
                 use_excerpt = True
                 break
-    answer = format_answer_for_display(raw_answer)
 
     # Select an excerpt from the original context before truncation.
-    context_text = {(ctx.document_id, ctx.chunk_index): ctx.text for ctx in contexts}
+    context_by_id = {(ctx.document_id, ctx.chunk_index): ctx for ctx in contexts}
     sources_list = []
     for c in citations:
-        evidence_text = context_text.get((c.document_id, c.chunk_index), c.text_snippet)
+        ctx = context_by_id[(c.document_id, c.chunk_index)]
+        evidence_text = ctx.text
         sources_list.append(
             {
                 "document_id": c.document_id,
@@ -1265,9 +1361,18 @@ async def rag_query(
                 "page": c.source_page,
                 "score": c.score,
                 "language": c.language,
+                **({"publisher": ctx.publisher} if ctx.publisher else {}),
+                **({"edition_year": ctx.edition_year} if ctx.edition_year else {}),
             }
         )
     answer = _guard_figures(answer, query, sources_list, language, use_excerpt=use_excerpt)
+    if incomparable:
+        note = (
+            "تختلف مدة الفترتين؛ لذلك لا يكفي اختلاف الرقمين وحده للحكم بوجود تعارض."
+            if language == "ar" else
+            "The periods are of different lengths, so a difference between the figures does not establish a contradiction."
+        )
+        answer = f"{note}\n\n{answer}"
     for source in sources_list:
         source.pop("evidence_text")
 

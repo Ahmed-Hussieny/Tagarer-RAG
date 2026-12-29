@@ -104,15 +104,16 @@ def label(row):
 def entry(row,score):
     return dict(id="txt-"+str(row["id"]),document_id=row["doc"],chunk_index=row["part"],
                 page=row["page"],text=row["body"],file=label(row),similarity=score,
-                unpaged="unpaged" in row["flags"], filename=row["filename"])
+                unpaged="unpaged" in row["flags"], filename=row["filename"],
+                publisher=row["source"], edition_year=row["year"])
 
-def find(q,scope=None,count=8):
+def find(q,scope=None,count=8,*,required_year=""):
     if not DEFAULT.exists():return []
     keys=keywords(q)
     with database() as db:
         db.execute("BEGIN")
         if not db.execute("SELECT 1 FROM docs WHERE published=1 LIMIT 1").fetchone():return []
-        base="""SELECT p.id,p.doc,p.page,p.part,p.body,d.title,d.year,d.flags,d.filename
+        base="""SELECT p.id,p.doc,p.page,p.part,p.body,d.title,d.year,d.flags,d.filename,d.source
                 FROM passages p JOIN docs d ON d.id=p.doc """
         if scope:
             # Work on one authorized document without ranking the whole collection.
@@ -121,6 +122,7 @@ def find(q,scope=None,count=8):
             def ranked():
                 for row in db.execute(sql,(scope,)):
                     body=norm(row["body"])
+                    if required_year and required_year not in body:continue
                     hits=sum(k in body for k in keys)
                     density=sum(min(3,body.count(k)) for k in keys)
                     score=(hits+.07*density)/max(1,len(keys))
@@ -140,6 +142,8 @@ def find(q,scope=None,count=8):
         db.set_progress_handler(lambda: int(time.monotonic()>deadline),5000)
         try:
             for match in patterns:
+                if required_year and re.fullmatch(r"\d{4}", required_year):
+                    match=f'({match}) AND "{required_year}"'
                 for row in db.execute(sql,(match,max(24,count*3))):
                     k=row["doc"],row["page"]
                     if k in seen:continue
@@ -163,11 +167,44 @@ def as_full(item):
                 document_title=item["file"], chunk_index=item["chunk_index"],
                 source_page=None if item["unpaged"] else item["page"],
                 text=item["text"], retrieval_score=item["similarity"],
+                publisher=item["publisher"], edition_year=item["edition_year"],
                 language="ar")
 
 
 def passages(question, scope, limit):
     return [as_full(row) for row in find(question, scope, limit)]
+
+
+def research_passages(
+    question: str, year: str, scope: str | None = None, limit: int = 16, *, subject: str = "",
+) -> list[dict]:
+    matches = [as_full(row) for row in find(question, scope, limit, required_year=year)]
+    if scope or not subject or not year or not DEFAULT.exists():
+        return matches
+    if subject == "اقتصاد":
+        # Official bulletins commonly use "real GDP" rather than "economic growth".
+        wording = question.replace("معدل نمو الناتج المحلي الإجمالي", "الناتج المحلي الإجمالي الحقيقي")
+        if wording != question:
+            matches.extend(as_full(row) for row in find(wording, None, limit, required_year=year))
+        if "السعودية" in question and not any(term in question for term in ("الربع", "النصف")):
+            for direction in ("ارتفاع", "انخفاض"):
+                annual = f"الناتج المحلي الإجمالي للمملكة {direction} سنوي {year}"
+                matches.extend(as_full(row) for row in find(annual, None, limit, required_year=year))
+    # Nominate subject reports from the catalog as a separate lane. Some of
+    # their evidence uses table headings or OCR variants that FTS may miss.
+    with database() as db:
+        reports = db.execute(
+            """SELECT id FROM docs WHERE published=1
+               AND instr(norm_title,?)>0 AND (year=? OR instr(title,?)>0)
+               ORDER BY CASE WHEN source IN (
+                    'الهيئة العامة للإحصاء', 'البنك المركزي السعودي', 'وزارة الاقتصاد والتخطيط',
+                    'المركز الإحصائي لدول مجلس التعاون لدول الخليج العربية'
+               ) THEN 0 ELSE 1 END, instr(title,?) DESC, length(title), id LIMIT 5""",
+            (norm(subject), year, year, year),
+        ).fetchall()
+    for report in reports:
+        matches.extend(as_full(row) for row in find(question, report["id"], 3, required_year=year))
+    return matches
 
 
 def statistical_passages(question: str, limit: int = 3) -> list[dict]:
@@ -198,7 +235,7 @@ def full_report(ident):
     if not DEFAULT.exists():
         return []
     with database() as db:
-        rows = db.execute("""SELECT p.*, d.title, d.year, d.flags, d.filename FROM passages p
+        rows = db.execute("""SELECT p.*, d.title, d.year, d.flags, d.filename, d.source FROM passages p
           JOIN docs d ON p.doc=d.id WHERE d.id=? AND d.published=1 ORDER BY p.part""", (ident,))
         return [as_full(entry(row, 1.0)) for row in rows]
 
