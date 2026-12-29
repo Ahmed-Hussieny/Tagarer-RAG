@@ -329,6 +329,7 @@ async def _fts_leg(
                     LIMIT 1
                 ) AS first_chunk ON TRUE
                 WHERE (docs.is_shared IS TRUE OR docs.user_id = :user_id)
+                  AND docs.status = 'indexed'
                   AND chunks.text_tsv @@ websearch_to_tsquery('simple', :q)
                   AND (CAST(:lang AS text) IS NULL OR chunks.language = :lang)
                 ORDER BY score DESC

@@ -19,6 +19,8 @@ from typing import Any
 
 from app.core.llm import LLMBusyError, LLMProviderError, create_llm
 from app.core.nlp import count_tokens, detect_language, truncate_tokens
+from app.core import indicators
+from app.core.comparison import compare, comparison_request
 from app.core.research import different_period_lengths, plan_research, select_evidence
 from app.core.retrieval import (
     find_documents_by_title,
@@ -1229,6 +1231,12 @@ async def rag_query(
 
     # Step 1.6: HyDE — search using the hypothetical document instead of the raw query
     search_query = _contextual_search_query(query, history)
+    if user_id and not report_id and library.DEFAULT.exists() and comparison_request(query):
+        return await asyncio.to_thread(compare, query, language)
+    if user_id and (study := indicators.plan(query)):
+        verified = await indicators.investigate(study, language, user_id, report_id)
+        if verified is not None:
+            return verified
     facets = plan_research(search_query)
     if use_hyde:
         hyde_doc = await hyde_generate(search_query, model=model)
@@ -1366,6 +1374,17 @@ async def rag_query(
             }
         )
     answer = _guard_figures(answer, query, sources_list, language, use_excerpt=use_excerpt)
+    if not use_excerpt and sources_list and _figures(answer) and answer == format_answer_for_display(raw_answer):
+        # Number visible source cards in citation order, never by raw retrieval rank.
+        indices = {(source["document_id"], source["chunk_index"]): n
+                   for n, source in enumerate(sources_list, 1)}
+
+        def card_refs(marker):
+            return " ".join(f"[{indices[(c.document_id, c.chunk_index)]}]"
+                            for c in extract_citations(marker[0], contexts)
+                            if (c.document_id, c.chunk_index) in indices)
+
+        answer = format_answer_for_display(_CITATION_GROUP.sub(card_refs, raw_answer))
     if incomparable:
         note = (
             "تختلف مدة الفترتين؛ لذلك لا يكفي اختلاف الرقمين وحده للحكم بوجود تعارض."
