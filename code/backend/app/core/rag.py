@@ -19,7 +19,7 @@ from typing import Any
 
 from app.core.llm import LLMBusyError, LLMProviderError, create_llm
 from app.core.nlp import count_tokens, detect_language, truncate_tokens
-from app.core import indicators, table_research, research_flow
+from app.core import economic_evidence, indicators, table_research, research_flow
 from app.core.comparison import compare, comparison_request
 from app.core.research import different_period_lengths, plan_research, select_evidence
 from app.core.retrieval import (
@@ -1247,6 +1247,10 @@ async def rag_query(
 
     # Step 1.6: HyDE — search using the hypothetical document instead of the raw query
     search_query = _contextual_search_query(query, history)
+    if user_id and library.DEFAULT.is_file():
+        verified_economic = await asyncio.to_thread(economic_evidence.answer, query, language, report_id)
+        if verified_economic is not None:
+            return verified_economic
     if user_id and not report_id and library.DEFAULT.exists() and comparison_request(query):
         research_flow.event("route", intent="matched_period_comparison")
         return await asyncio.to_thread(compare, query, language)
@@ -1375,15 +1379,27 @@ async def rag_query(
     context_string, contexts = assemble_context(
         results, max_tokens=6000 if top_k >= 12 or len(facets) > 1 else DEFAULT_MAX_CONTEXT_TOKENS,
     )
+    if research_flow.forward_risk(query):
+        dates = sorted({str(row.get("edition_year")) for row in results if row.get("edition_year")})
+        if contexts and dates:
+            research_checks += " State the source edition years and the periods covered. Recent risk discussion is not a five-year forecast unless the source explicitly covers that horizon."
+        elif not contexts:
+            research_flow.event("abstained", reason="no_recent_forward_risk_evidence")
+            answer = (
+                "لم أجد في المكتبة دليلًا حديثًا ومرتبطًا يغطّي المخاطر الاقتصادية للأفق المطلوب. تحتاج الإجابة إلى تقرير حديث يحدد الفترة التي ينطبق عليها تحليل المخاطر."
+                if language == "ar" else "I could not verify recent risk evidence for the requested horizon in the indexed library."
+            )
+            return {"answer": answer, "sources": [], "all_contexts": [], "model": None,
+                    "language": language, "usage": {}}
     if analysis_request and not contexts:
         research_flow.event("abstained", reason="no_relevant_research_context")
         answer = ("لم أجد أدلة مرتبطة بما يكفي لإعداد الإجابة من التقارير المفهرسة."
                   if language == "ar" else "I could not find sufficient relevant evidence in the indexed reports.")
         return {"answer": answer, "sources": [], "all_contexts": [], "model": None,
                 "language": language, "usage": {}}
+
     if research_checks and contexts:
         context_string = f"{research_checks}\n\n{context_string}"
-
     research_flow.event("context", included=[{"document": str(ctx.document_id), "chunk": ctx.chunk_index,
                         "page": ctx.source_page} for ctx in contexts])
     # Step 4-5: Generate answer

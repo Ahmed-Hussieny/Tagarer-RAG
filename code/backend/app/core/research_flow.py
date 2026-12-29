@@ -2,6 +2,7 @@
 
 import asyncio
 from contextvars import ContextVar
+from datetime import date
 from functools import wraps
 import json
 import logging
@@ -38,15 +39,26 @@ def is_study(question):
     return bool(_STUDY.search(norm(question).strip()))
 
 
+def forward_risk(question):
+    q = norm(question)
+    return bool(
+        re.search(r"مخاطر|risks?", q) and re.search(r"المقبلة|القادمة|المقبل|القادم|next |future|ahead", q)
+    )
+
+
 def analytical(question):
-    return is_study(question) or bool(_ANALYSIS.search(norm(question)) or _OFFICIAL.search(norm(question)))
+    return (
+        is_study(question)
+        or forward_risk(question)
+        or bool(_ANALYSIS.search(norm(question)) or _OFFICIAL.search(norm(question)))
+    )
 
 
 def needs_synthesis(question):
     q = norm(question)
     return is_study(q) or bool(
         re.search(
-            r"منهجيات|منهجية|ما المصدر الاصلي|مستهدفات.*تحقق|(?:احسب|ما متوسط|كم متوسط).*(?:نمو|معدل)|"
+            r"منهجيات|منهجية|الاصدارات الاولية|المراجعات الاحصائية|ما المصدر الاصلي|مستهدفات.*تحقق|(?:احسب|ما متوسط|كم متوسط).*(?:نمو|معدل)|"
             r"methodolog|original source|(?:calculate|average).*(?:growth|rate)",
             q,
         )
@@ -116,6 +128,21 @@ def audited(func):
 
 def research_queries(question):
     text = norm(question)
+    if forward_risk(question):
+        return ["مخاطر افاق الاقتصاد السعودي", "المخاطر الاقتصادية السعودية المالية النمو"]
+    if re.search(r"الاصدارات الاولية|المراجعات الاحصائية", text):
+        return [
+            "مراجعة تقديرات الناتج المحلي الاجمالي بيانات اولية معدلة",
+            "الهيئة العامة للاحصاء مراجعة السلاسل الزمنية التقديرات السابقة",
+        ]
+    if re.search(r"سوق الاسكان|housing market", text) and is_study(text):
+        return [
+            "سوق الاسكان السعودية الصفقات السكنية حجم السوق",
+            "الاسكان السعودية العرض الوحدات السكنية",
+            "الاسكان السعودية الطلب التمويل السكني",
+            "الاسكان السعودية توقعات النمو",
+            "الاسكان السعودية المخاطر تحديات المعروض",
+        ]
     # Extract each dimension and retain its subject. Bound fan-out for latency.
     axes = list(
         dict.fromkeys(
@@ -134,10 +161,11 @@ def research_queries(question):
 
 
 def _terms(text):
-    return {token for token in library.keywords(text) if token not in _STOP_TERMS and not token.isdigit()}
+    cleaned = re.sub(r"\b(?:و|ب|ل)ال", "ال", text)
+    return {token for token in library.keywords(cleaned) if token not in _STOP_TERMS and not token.isdigit()}
 
 
-def _rank(query, rows):
+def _rank(query, rows, *, horizon=False, housing=False):
     terms = _terms(query)
     years = set(re.findall(r"(?:19|20)\d{2}", norm(query)))
     latest = bool(_OFFICIAL.search(norm(query)))
@@ -145,14 +173,26 @@ def _rank(query, rows):
     for row in rows:
         body = norm(row.get("text", ""))
         title = norm(row.get("document_title", ""))
+        edition = str(row.get("edition_year") or "")
+        if horizon and (
+            not re.fullmatch(r"(?:19|20)\d{2}", edition)
+            or not date.today().year - 2 <= int(edition) <= date.today().year
+        ):
+            event("excluded", **identify(row), reason="outside_recent_risk_window", search=query)
+            continue
+        if horizon and not re.search(r"مخاطر|risk", body):
+            event("excluded", **identify(row), reason="missing_risk_discussion", search=query)
+            continue
+        if housing and not re.search(r"اسكان|سكني|مساكن|عقار|housing|residential|real estate", body):
+            event("excluded", **identify(row), reason="no_housing_indicator_in_passage", search=query)
+            continue
         matched = sum(term in body or term in title for term in terms)
         if terms and not matched:
             event("excluded", **identify(row), reason="no_topic_terms", search=query)
             continue
         period = int(bool(years.intersection(re.findall(r"(?:19|20)\d{2}", body))))
         official = int(bool(_AUTHORITY.search(norm(row.get("publisher") or ""))))
-        edition = str(row.get("edition_year") or "")
-        recent = int(edition) if latest and re.fullmatch(r"(?:19|20)\d{2}", edition) else 0
+        recent = int(edition) if (latest or horizon) and re.fullmatch(r"(?:19|20)\d{2}", edition) else 0
         accepted.append(((matched, period, official, recent), row))
     return [row for _, row in sorted(accepted, key=lambda item: item[0], reverse=True)]
 
@@ -167,8 +207,10 @@ async def retrieve(question, rows, report_id, limit, use_local):
     ranked = [list(group) for group in groups]
     for q, group in zip(queries, ranked):
         event("retrieved", search=q, lane="subquestion_txt", passages=[identify(row) for row in group])
-    lanes = [_rank(q, group) for q, group in zip(queries, ranked)]
-    lanes.append(_rank(question, rows))
+    horizon = forward_risk(question)
+    housing = bool(re.search(r"سوق الاسكان|السوق العقاري|housing market", norm(question)))
+    lanes = [_rank(q, group, horizon=horizon, housing=housing) for q, group in zip(queries, ranked)]
+    lanes.append(_rank(question, rows, horizon=horizon, housing=housing))
     selected = {}
     for offset in range(max(map(len, lanes), default=0)):
         for lane in lanes:

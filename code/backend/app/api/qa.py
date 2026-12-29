@@ -98,7 +98,7 @@ async def ask(
     # Params must match exactly. The digit tokens stop near-duplicate questions that differ
     # only in a number ("Q1 2026" vs "Q3 2026" embed almost identically) from replaying answers.
     cache_params = {
-        "evidence_version": 3,
+        "evidence_version": 4,
         "numbers": re.findall(r"\d+", body.query),
         "lang": body.lang,
         "top_k": body.top_k,

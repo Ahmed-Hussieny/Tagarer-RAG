@@ -178,7 +178,9 @@ def plan(query):
     ):
         return None
     relative = re.search(r"العام السابق|السنة السابقة|الربع السابق|previous year|last year|previous quarter", q)
-    cross = bool(_COMPARE.search(q)) and len(years) < 2 and not relative
+    across_reports = re.search(r"تقارير|تقريرين|المصادر|مصدرين|reports|sources",q)
+    disagreement = re.search(r"تعارض|تناقض|تضارب|تتفق|تطابق|conflict|disagree|contradict",q)
+    cross = bool(_COMPARE.search(q) and (across_reports or disagreement)) and len(years) < 2 and not relative
     if not cross and not years:
         return None
     if re.search(
@@ -628,7 +630,7 @@ def render(p, chosen, checked, language):
         if not selected:
             lines.append(
                 (
-                    f"لم أجد أدلة متكافئة تكفي لتوثيق {label}."
+                    f"لم أجد في التقارير المفهرسة رقمًا موثّقًا لهذا المؤشر: {label}."
                     if ar
                     else f"Insufficient comparable evidence for {label}."
                 )
@@ -778,9 +780,10 @@ async def investigate(p, language, user_id, report_id):
         if not chosen:
             research_flow.event("abstained", reason="official_observation_unverified")
             response = render(p, {}, checked, language)
+            reference_year = p.years[0]
             response["answer"] = (
-                "لم أتحقق من رقم سكاني رسمي للفترة المطلوبة في التقارير المفهرسة."
-                if language == "ar" else "I could not verify an official population figure for the requested period in the indexed reports."
+                f"لم أتحقق من رقم سكاني رسمي لعام {reference_year} في التقارير المفهرسة."
+                if language == "ar" else f"I could not verify an official population figure for {reference_year} in the indexed reports."
             )
             return response
     if population and library.DEFAULT.is_file() and (not chosen or re.search("توقع|projection|forecast",p.question)):
