@@ -17,7 +17,7 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 SESSION_TTL_SECONDS = 3600  # 1h idle
-MAX_HISTORY = 6  # keep last 6 messages (3 turns)
+MAX_HISTORY = 10  # keep the initial question through four short follow-ups
 HANDOFF_CONFIDENCE = 0.30
 
 _redis = None

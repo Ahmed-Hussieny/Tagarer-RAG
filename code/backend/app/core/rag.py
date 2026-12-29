@@ -1248,6 +1248,11 @@ async def rag_query(
     # Step 1.6: HyDE — search using the hypothetical document instead of the raw query
     search_query = _contextual_search_query(query, history)
     if user_id and library.DEFAULT.is_file():
+        if language == "ar" and history:
+            followup = await asyncio.to_thread(economic_evidence.housing_followup, query, history, report_id)
+            if followup is not None:
+                research_flow.event("route", intent="grounded_housing_followup")
+                return followup
         verified_economic = await asyncio.to_thread(economic_evidence.answer, query, language, report_id)
         if verified_economic is not None:
             return verified_economic

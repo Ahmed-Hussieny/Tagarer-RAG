@@ -159,7 +159,16 @@ def _gdp_series(body):
 
 def _gdp(query, scope, ar, today):
     years = sorted({int(year) for year in _YEAR.findall(query)})
-    gdp = re.search(r"نمو الناتج المحلي|نمو اقتصادي|النمو الاقتصادي|gdp growth|real gdp", query)
+    gdp = re.search(
+        r"نمو الناتج المحلي|نمو اقتصادي|النمو الاقتصادي|نمو الاقتصاد|انكمش الاقتصاد|gdp growth|real gdp",
+        query,
+    )
+    single = bool(
+        gdp
+        and len(years) == 1
+        and re.search(r"السعود|المملكة|للمملكة|saudi", query)
+        and not re.search(r"تعارض|تختلف|تتفق|تقارير|مراجعة|مصدر|conflict|compare", query)
+    )
     avg = bool(gdp and re.search(r"متوسط|average|mean", query))
     study = (
         research_flow.is_study(query)
@@ -167,7 +176,7 @@ def _gdp(query, scope, ar, today):
         and re.search(r"خمس سنوات|السنوات الخمس|five years", query)
     )
     history = bool(gdp and len(years) == 2 and re.search(r"من |بين |to |between ", query))
-    if not (avg or study or history) or re.search(
+    if not (avg or study or history or single) or re.search(
         r"نفطي|نفطية|اسعار جارية|اسمي|توقع|مستهدف|quarter|ربع|oil|nominal|forecast", query
     ):
         return None
@@ -197,6 +206,16 @@ def _gdp(query, scope, ar, today):
         return None
     key = (lambda item: (len(item[1]), item[0])) if years else (lambda item: item[0])
     _, points, wanted, evidence = max(candidates, key=key)
+    if single:
+        year = years[0]
+        value = points[year]
+        if ar:
+            movement = "انكمش" if value < 0 else "نما" if value > 0 else "لم يتغير"
+            return [
+                f"{movement} الناتج المحلي الإجمالي الحقيقي للمملكة في عام {year}، "
+                f"وكان معدل النمو السنوي {value:f}% [1]."
+            ], [evidence]
+        return [f"Saudi real GDP growth was {value:f}% for the full year {year} [1]."], [evidence]
     lines = [
         "نمو الناتج المحلي الإجمالي الحقيقي للمملكة بحسب السلسلة السنوية الموثّقة [1]."
         if ar
@@ -308,13 +327,15 @@ def _housing(query, scope, ar):
     actual_years = years - {2030} if wants_target else years
     if len(actual_years) > 1:
         return None
-    search = '(تملك AND المساكن AND السعودية) AND ("المستهدف المرحلي" OR "بحلول عام")'
+    search = '((تملك AND المساكن AND السعودية) AND ("المستهدف المرحلي" OR "بحلول عام")) OR "نسبة التملك السكني لدي الاسر السعودية"'
     candidates = []
     for row in _rows(search, scope):
         t = norm(row["body"])
-        if not _HOME.search(t):
-            continue
-        actual, target, step = _HOME_DATA.search(t), _HOME_TARGET.search(t), _HOME_STEP.search(t)
+        actual = (_HOME_DATA.search(t) if _HOME.search(t) else None) or re.search(
+            r"بلغت نسبة التملك السكني لدي الاسر السعودية\s+" + _PCT + r"\s+مع نهاية عام (?P<year>20\d{2})",
+            t,
+        )
+        target, step = _HOME_TARGET.search(t), _HOME_STEP.search(t)
         if not actual:
             continue
         year = int(actual["year"])
@@ -386,3 +407,93 @@ def answer(question, language, report_id=None, *, today=None):
     lines, evidence = result
     research_flow.event("route", intent="verified_economic_evidence")
     return table_research.result(lines, [item.citation() for item in evidence], language)
+
+
+_HOUSING_FOLLOWUPS = {
+    "previous": re.compile(r"(?:و)?كم كانت (?:في )?(?:العام|السنة) السابق(?:ة)?"),
+    "change": re.compile(r"(?:و)?كم (?:كانت |بلغت )?نسبة (?:الزيادة|التغير|النمو) بينهما"),
+    "gap": re.compile(r"(?:و)?كم (?:يتبقي|تبقي|بقي) لتحقيق مستهدف 2030"),
+    "table": re.compile(r"(?:اعرض|ضع|رتب) النتائج السابقة في جدول(?: موثق بالمصادر)?"),
+}
+
+
+def _followup_kind(question):
+    q = norm(question).strip(" ؟?!.،")
+    return next((kind for kind, pattern in _HOUSING_FOLLOWUPS.items() if pattern.fullmatch(q)), None)
+
+
+def housing_followup(question, history, report_id):
+    kind = _followup_kind(question)
+    if not kind:
+        return None
+    # Walk past elliptical follow-ups, stopping at the most recent explicit topic.
+    user_turns = (
+        norm(m.get("content", "")) for m in reversed((history or [])[-10:]) if m.get("role") == "user"
+    )
+    anchor = next((turn for turn in user_turns if not _followup_kind(turn)), "")
+    years = set(_YEAR.findall(anchor))
+    if not (re.search(r"تملك.*(?:مسكن|مساكن)", anchor) and len(years) == 1):
+        return None
+    if re.search(r"الرياض|المقيمين|غير السعود|مستهدف|توقع|محافظة|مدينة", anchor):
+        return None
+    year = int(years.pop())
+    latest = _housing(f"نسبة تملك الأسر السعودية للمساكن عام {year} ومستهدف 2030", report_id, True)
+    earlier = (
+        _housing(f"نسبة تملك الأسر السعودية للمساكن عام {year - 1}", report_id, True)
+        if kind != "gap"
+        else None
+    )
+    references = []
+
+    def reference(result):
+        src = result[1][0].citation()
+        if src not in references:
+            references.append(src)
+        return f"[{references.index(src) + 1}]"
+
+    previous = re.search(_PCT, earlier[0][0]) if earlier else None
+    current = re.search(_PCT, latest[0][0]) if latest else None
+    target = _HOME_TARGET.search(norm(latest[1][0].quote)) if latest else None
+    if kind == "previous" and previous:
+        lines = [
+            f"بلغت نسبة تملّك الأسر السعودية للمساكن {previous['value']}% بنهاية {year - 1} {reference(earlier)}."
+        ]
+    elif kind == "change" and previous and current:
+        start, end = _decimal(previous["value"]), _decimal(current["value"])
+        delta = end - start
+        if not start:
+            return None
+        growth = (delta / start * 100).quantize(Decimal(".01"))
+        lines = [
+            f"تغيّرت نسبة التملّك من {start}% في {year - 1} {reference(earlier)} إلى {end}% في {year} {reference(latest)}.",
+            f"الفارق {delta:+} نقطة مئوية، والتغير النسبي {growth:+}%.",
+        ]
+    elif kind == "gap" and current and target and target["year"] == "2030":
+        goal, value = _decimal(target["value"]), _decimal(current["value"])
+        lines = [
+            f"بلغت النسبة {value}% في {year} مقابل مستهدف {goal}% لعام 2030 {reference(latest)}.",
+            f"الفجوة إلى المستهدف {max(Decimal(0), goal - value)} نقطة مئوية.",
+        ]
+    elif kind == "table" and (previous or current):
+        lines = ["| الفترة | نسبة تملّك المساكن | المصدر |", "|---|---:|---|"]
+        if previous:
+            lines.append(f"| {year - 1} | {previous['value']}% | {reference(earlier)} |")
+        if current:
+            latest_ref = reference(latest)
+            lines.append(f"| {year} | {current['value']}% | {latest_ref} |")
+            if target and target["year"] == "2030":
+                lines.append(f"| مستهدف 2030 | {target['value']}% | {latest_ref} |")
+        if previous and current:
+            start, end = _decimal(previous["value"]), _decimal(current["value"])
+            refs = f"{reference(earlier)} {reference(latest)}"
+            lines.append(f"| الفارق بين السنتين | {end - start:+} نقطة مئوية | {refs} |")
+            if start:
+                growth = ((end - start) / start * 100).quantize(Decimal(".01"))
+                lines.append(f"| التغير النسبي | {growth:+}% | {refs} |")
+        if current and target and target["year"] == "2030":
+            gap = max(Decimal(0), _decimal(target["value"]) - _decimal(current["value"]))
+            lines.append(f"| الفجوة إلى المستهدف | {gap} نقطة مئوية | {reference(latest)} |")
+        return table_research.result(["\n".join(lines)], references, "ar")
+    else:
+        lines = ["لم أجد القيم المطلوبة لإكمال هذه المقارنة عن تملّك الأسر السعودية للمساكن."]
+    return table_research.result(lines, references, "ar")
