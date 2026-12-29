@@ -1,4 +1,6 @@
 """Full TXT ingestion and retrieval regression tests."""
+from unittest.mock import AsyncMock
+
 import pytest
 from app.core import library_store as store
 from app.core import rag
@@ -59,3 +61,19 @@ async def test_general_search_keeps_native_sources(monkeypatch):
     monkeypatch.setattr(rag, "generate_answer", answer)
     data = await rag.rag_query("معرض الواحات", user_id="qa")
     assert data["sources"][0]["document_id"] == ident
+
+
+@pytest.mark.asyncio
+async def test_publisher_count_uses_published_metadata_and_skips_search(monkeypatch):
+    def report(title, body):
+        return (f"========\nDOCUMENT METADATA\n========\nName: {title}\nSource: البنك المركزي السعودي\n"
+                f"========\n\n<<<PAGE 1/1>>>\n{body}\n<<<END PAGE 1>>>").encode()
+
+    assert store.ingest([("issued.txt", report("التقرير المالي", "بيانات مالية"))])[0]["status"] == "added"
+    id1 = store.catalog("التقرير المالي", public=False)["items"][0]["id"]
+    assert store.ingest([("draft.txt", report("تقرير آخر", "بيانات أخرى"))])[0]["status"] == "added"
+    store.visibility(id1, True, store.version())
+    monkeypatch.setattr(rag, "hybrid_search", AsyncMock(side_effect=AssertionError("Unexpected search")))
+    result = await rag.rag_query("كم لديك تقارير من البنك المركزي؟")
+    assert result["sources"] == []
+    assert "البنك المركزي السعودي — 1" in result["answer"]

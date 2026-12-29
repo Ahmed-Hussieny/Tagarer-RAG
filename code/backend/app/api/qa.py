@@ -47,7 +47,7 @@ class AskResponse(BaseModel):
     answer: str
     sources: list[dict[str, Any]]
     all_contexts: list[dict[str, Any]]
-    model: str
+    model: str | None
     language: str
     usage: dict[str, int]
     credit_cost: float = 0.0
@@ -95,6 +95,7 @@ async def ask(
     # Params must match exactly. The digit tokens stop near-duplicate questions that differ
     # only in a number ("Q1 2026" vs "Q3 2026" embed almost identically) from replaying answers.
     cache_params = {
+        "evidence_version": 2,
         "numbers": re.findall(r"\d+", body.query),
         "lang": body.lang,
         "top_k": body.top_k,
@@ -164,7 +165,7 @@ async def ask(
     if meta.get("warning"):
         result["low_balance_warning"] = meta["warning"]
     if not cache_hit:
-        result["confidence"] = compute_confidence(result.get("all_contexts") or [])
+        result["confidence"] = compute_confidence(result.get("sources") or [])
         # Never cache an answer without evidence: it would be served to every similar query.
         if use_cache and query_embedding and result.get("sources"):
             set_cached(query_embedding, body.query, result, cache_params)

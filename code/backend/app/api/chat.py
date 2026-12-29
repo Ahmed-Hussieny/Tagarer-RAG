@@ -14,6 +14,7 @@ import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import ClaimsUser, get_current_user
@@ -30,16 +31,36 @@ from app.core.credit_usage import deduct_query_credits, precheck_query_credits
 from app.core.database import get_db
 from app.core.llm import LLMBusyError, LLMProviderError
 from app.core.query_log import log_query
-from app.core.rag import compute_confidence, rag_query
+from app.core.rag import compute_confidence, is_source_followup, rag_query
 from app.core.rate_limiter import limiter
+from app.models.document import Document, DocumentStatus
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 DETAIL_REQUEST_RE = re.compile(
     r"(?:بالتفصيل|بشكل\s+مفصل|شرح\s+موسع|كل\s+التفاصيل|اشرح|قارن|مقارنة|"
-    r"in\s+detail|detailed|comprehensive|explain|compare|comparison)",
+    r"تعارض|وكم|وما\s+(?:نسبة|معدل)|in\s+detail|detailed|comprehensive|"
+    r"explain|compare|comparison|conflict|and\s+(?:what|how|which))",
     re.IGNORECASE,
 )
+
+
+async def _visible_previous_sources(history, user_id, selected, db):
+    prior = next((message for message in reversed(history)
+                  if message.get("role") == "assistant" and message.get("response_kind") != "social"), {})
+    sources = [source for source in prior.get("sources", []) if not selected or source["document_id"] == selected]
+    ids = {source["document_id"] for source in sources}
+    library_ids = {ident for ident in ids if library.is_report(ident)}
+    native_ids = ids - library_ids
+    visible_ids = set()
+    if library_ids:
+        visible_ids.update(await asyncio.to_thread(library.published_ids, library_ids))
+    if native_ids:
+        visible_ids.update((await db.scalars(select(Document.id).where(
+            Document.id.in_(native_ids), Document.status == DocumentStatus.INDEXED,
+            or_(Document.is_shared.is_(True), Document.user_id == user_id),
+        ))).all())
+    return [source for source in sources if source["document_id"] in visible_ids]
 
 
 def choose_chat_top_k(message: str, requested: int | None = None) -> int:
@@ -90,12 +111,16 @@ async def ask(
 
     # Invalidate old conversation context when publication permissions change.
     revision = await asyncio.to_thread(library.version)
-    if revision:
+    if revision or selected:
         scoped_id = f"{current_user.id}:{revision}:{selected or 'all'}:{session_id}"
     history = get_history(scoped_id)
     catalog_offset = get_catalog_offset(scoped_id)
 
     try:
+        previous_sources = (
+            await _visible_previous_sources(history, current_user.id, selected, db)
+            if is_source_followup(payload.message) else None
+        )
         result = await rag_query(
             query=payload.message,
             top_k=choose_chat_top_k(payload.message, payload.top_k),
@@ -105,6 +130,7 @@ async def ask(
             use_hyde=False,
             user_id=current_user.id,
             catalog_offset=catalog_offset,
+            previous_sources=previous_sources,
             **({"report_id": selected} if selected else {}),
         )
     except LLMBusyError:
@@ -146,11 +172,11 @@ async def ask(
     if "_catalog_next_offset" in result:
         set_catalog_offset(scoped_id, result["_catalog_next_offset"])
     append_message(scoped_id, "user", payload.message)
-    append_message(scoped_id, "assistant", answer)
+    append_message(scoped_id, "assistant", answer, sources=result.get("sources"),
+                   response_kind=result.get("response_kind"))
 
     # Confidence from retrieval quality for the handoff decision
-    contexts = result.get("all_contexts", [])
-    confidence = result.get("confidence", compute_confidence(contexts))
+    confidence = result.get("confidence", compute_confidence(result.get("sources", [])))
     handoff = result.get("needs_human", needs_human(confidence))
 
     # Log for analytics
@@ -170,6 +196,7 @@ async def ask(
         "session_id": session_id,
         "answer": answer,
         "sources": result.get("sources", []),
+        "response_kind": result.get("response_kind"),
         "confidence": confidence,
         "needs_human": handoff,
         "model": result.get("model"),

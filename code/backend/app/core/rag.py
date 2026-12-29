@@ -83,12 +83,12 @@ SYSTEM_PROMPT = """You are Tagarer AI, an expert research analyst assistant. You
 3. Do NOT use any external knowledge, training data, or common knowledge unless corroborated by the context.
 
 ## Citation Format
-4. Internally cite supported claims with [Doc N] markers where N is the document number shown in the context. Never write chunk numbers in the answer.
-5. These markers are removed before the answer is shown to users; the interface displays source documents separately.
+4. Put a separate [Doc N] marker immediately after each supported claim, using only passage numbers shown in the context.
+5. Each cited passage must support the specific claim. Cite with the marker only. The interface inserts the exact report title from metadata. Do not write a report title, publisher, or author as an attribution in the answer; that information belongs in the citation.
 
 ## Language
 7. Detect the language of the query and respond in the same language.
-8. If the query is in Arabic, respond fully in Arabic.
+8. If the query is in Arabic, respond in clear Modern Standard Arabic, even when the user writes in dialect.
 9. If the query is in English, respond fully in English.
 10. For mixed-language queries, use the primary language of the query.
 
@@ -96,7 +96,7 @@ SYSTEM_PROMPT = """You are Tagarer AI, an expert research analyst assistant. You
 11. Answer the user's actual request directly. Do not give a generic list of capabilities unless asked.
 12. Match the requested depth. For a simple question, answer briefly; for summaries or comparisons, organize the key points clearly.
 13. Start with the answer, then add useful explanation. Avoid filler, repetition, and unrelated facts.
-14. Preserve names, dates, units, and qualifications from the documents. If sources conflict, explain the difference.
+14. Address every part of the question. Start by saying when the exact measure requested is unavailable. For example, when asked how many people and the evidence only counts households, state that a person count is not given before reporting the household figure. Preserve the metric, unit, population or geography, and the exact reference period with each figure. Distinguish totals from growth rates and observed figures from forecasts.
 15. Ask one short follow-up only when an essential detail is unclear. Use conversation history to resolve clear references.
 
 ## Answer Format
@@ -107,7 +107,7 @@ SYSTEM_PROMPT = """You are Tagarer AI, an expert research analyst assistant. You
 ## Uncertainty Handling
 19. If there is no useful evidence, say clearly in the user's language that the available documents do not answer it.
 20. If evidence is partial, answer the supported part and state what is missing. Never imply that a few excerpts represent a full report.
-21. For broad summaries, summarize the supplied document content, not its filename or metadata alone.
+21. Only call two figures contradictory when they refer to the same measure, population, definition, and period. Otherwise state what each measures and why the figures cannot be compared directly. Do not infer a rate from a population total, present older figures as current, or infer that a source is the only report in the library from search excerpts.
 
 ## Internal Reasoning
 22. Before answering, consider what the user asked, which evidence supports it, and what information is missing.
@@ -142,7 +142,7 @@ def assemble_context(
     contexts: list[Context] = []
     total_tokens = 0
 
-    for i, res in enumerate(results):
+    for res in results:
         doc_id = res.get("document_id", "unknown")
         chunk_idx = res.get("chunk_index", 0)
         text = strip_ocr_page_markers(res.get("text", ""))
@@ -158,7 +158,9 @@ def assemble_context(
             continue
 
         token_count = count_tokens(text)
-        marker = f"[Doc {i + 1}, Chunk {chunk_idx}]"
+        marker = f"[Doc {len(contexts) + 1}, Chunk {chunk_idx}]"
+        if document_title or document_name:
+            marker += f" {document_title or document_name}"
         entry = f"{marker}\n{text}\n"
 
         entry_tokens = count_tokens(entry)
@@ -282,7 +284,7 @@ def build_rag_prompt(
         # Limit history to last 6 messages to avoid context overflow
         for msg in history[-6:]:
             if msg.get("role") in ("user", "assistant"):
-                messages.append(msg)
+                messages.append({"role": msg["role"], "content": msg["content"]})
 
     # Build user message with context
     if context:
@@ -318,7 +320,7 @@ async def generate_answer(
     llm = create_llm(model=model)
     messages = build_rag_prompt(query, context, history=history)
 
-    response = await asyncio.to_thread(llm.chat, messages)
+    response = await asyncio.to_thread(llm.chat, messages, temperature=0.2)
     return {
         "answer": response.get("content", ""),
         "model": response.get("model", model),
@@ -330,7 +332,10 @@ async def generate_answer(
 # Source citation system (Task 14)
 # ---------------------------------------------------------------------------
 
-CITATION_PATTERN = re.compile(r"\[Doc (\d+)(?:, Chunk (\d+))?\]")
+_CITATION = r"Doc\s+(\d+)(?:\s*[,،]\s*Chunk\s+(\d+))?"
+CITATION_PATTERN = re.compile(r"\[\s*" + _CITATION + r"\s*\]", re.IGNORECASE)
+_CITATION_GROUP = re.compile(r"\[\s*" + _CITATION + r"(?:\s*[,،;]\s*" + _CITATION + r")*\s*\]", re.IGNORECASE)
+_CITATION_ITEM = re.compile(_CITATION, re.IGNORECASE)
 
 
 def extract_citations(
@@ -350,7 +355,8 @@ def extract_citations(
         return []
 
     # Find all unique document references in the answer
-    matches = CITATION_PATTERN.findall(answer)
+    matches = [item for group in _CITATION_GROUP.finditer(answer)
+               for item in _CITATION_ITEM.findall(group[0])]
     if not matches:
         return []
 
@@ -368,6 +374,8 @@ def extract_citations(
             continue
 
         source = sources[doc_num]
+        if chunk_str and int(chunk_str) != source.chunk_index:
+            continue
 
         # Create a unique key to avoid duplicates
         key = (source.document_id, source.chunk_index)
@@ -414,7 +422,7 @@ def format_answer_for_display(answer: str) -> str:
     if not answer:
         return ""
     answer = strip_ocr_page_markers(answer)
-    text = re.sub(r"\[Doc\s+\d+(?:\s*,\s*Chunk\s+\d+)?\]", "", answer, flags=re.IGNORECASE)
+    text = _CITATION_GROUP.sub("", answer)
     text = re.sub(r"\[([^\]]+)\]\((?:https?://)?[^)]+\)", r"\1", text)
     text = re.sub(r"(?<!\\)\*\*(.*?)\*\*|(?<!\\)__(.*?)__", lambda m: m.group(1) or m.group(2), text)
     text = re.sub(r"(?<!\\)[*_`]", "", text)
@@ -449,9 +457,11 @@ def generate_snippet(
 
     sentences = re.split(r"(?<=[.!?؟])\s+|\n+", clean)
     query_words = set(re.findall(r"[^\W_]+", query.casefold()))
-    best = max(range(len(sentences)), key=lambda index: len(
-        query_words.intersection(re.findall(r"[^\W_]+", sentences[index].casefold()))
-    ))
+    def relevance(sentence: str) -> int:
+        matches = query_words.intersection(re.findall(r"[^\W_]+", sentence.casefold()))
+        return sum(3 if word.isdecimal() else 1 for word in matches)
+
+    best = max(range(len(sentences)), key=lambda index: relevance(sentences[index]))
     focused = sentences[best]
     if len(focused) > max_chars:
         return focused[:max_chars - 1].rstrip() + "…" if max_chars > 1 else focused[:1]
@@ -460,6 +470,41 @@ def generate_snippet(
         focused += " " + sentences[end]
         end += 1
     return focused
+
+
+_NUMBER_TRANSLATION = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬", "01234567890123456789.,")
+
+
+def _figures(text: str) -> set[str]:
+    text = text.translate(_NUMBER_TRANSLATION)
+    text = re.sub(r"(?m)^\s*[0-9]{1,2}[.)]\s+", "", text)
+    text = re.sub(r"(?<=\d)[, ](?=\d{3}(?!\d))", "", text)
+    return {figure.replace(",", ".").rstrip("0").rstrip(".") if re.search(r"[.,]", figure) else figure
+            for figure in re.findall(r"\d+(?:[.,]\d+)?", text)}
+
+
+def _guard_figures(
+    answer: str, query: str, citations: list[dict], language: str, *, use_excerpt: bool = False,
+) -> str:
+    """Replace unsupported numerical claims with excerpts from the cited evidence."""
+    supported = _figures(query)
+    for source in citations:
+        supported.update(_figures(source["evidence_text"]))
+        supported.update(_figures(source["document_title"] or ""))
+    if not use_excerpt and _figures(answer) <= supported:
+        return answer
+
+    excerpts = list(dict.fromkeys(source["snippet"] for source in citations if source["snippet"]))[:3]
+    if not excerpts:
+        return (
+            "لم أجد في المقاطع المتاحة ما يكفي لتوثيق الأرقام المطلوبة."
+            if language == "ar" else "I couldn’t verify the requested figures in the available passages."
+        )
+    intro = (
+        "لا تكفي المقاطع المتاحة لتأكيد جميع الأرقام المطلوبة. هذا ما ورد في المصادر:"
+        if language == "ar" else "The cited passages do not establish every requested figure. Here is the relevant evidence:"
+    )
+    return intro + "\n\n" + "\n\n".join(f"• {excerpt}" for excerpt in excerpts)
 
 
 # ---------------------------------------------------------------------------
@@ -484,7 +529,24 @@ SUMMARY_INTENT_RE = re.compile(
 FOLLOW_UP_RE = re.compile(
     r"^(?:طب|طيب|وضح|اشرح|اختصر|فصّل|فصل|ليه|لماذا|ازاي|إزاي|ماذا\s+عن|ما\s+عنه|"
     r"النقطة\s+(?:دي|التانية|الأولى)|ده|دي|ذلك|هذه|بالمختصر|"
+    r"(?:ال)?(?:احصائيات|إحصائيات|الأرقام|ارقام)\s+قديم[هة]|"
+    r"(?:ما\s*فيه|مفيش|ما\s*في|فيه)?\s*ب?20\d{2}|"
     r"tell\s+me\s+more|explain|elaborate|why|what\s+about|that)\b",
+    re.IGNORECASE,
+)
+SOURCE_FOLLOW_UP_RE = re.compile(
+    r"(?:(?:(?:ايه|إيه|ما|ماذا|فين|أين|وين|ما هو|ما هي)\s+)?"
+    r"(?:مصدر|مصادر|المصدر|المصادر)(?:\s+(?:التقرير|المعلومة|الرقم|الإجابة|البيانات|الكلام|ده|دي|هذا|هذه))*|"
+    r"(?:من\s+)?(?:أي|اي)\s+تقرير(?:\s+(?:ده|هذا))?|"
+    r"(?:يعني\s+)?(?:فقط\s+)?(?:ورد|مذكور|موجود)\s+في\s+تقرير\s+واحد(?:\s+(?:بس|فقط))?|"
+    r"(?:ما|هل) (?:ورد|ذكر) (?:ذلك|هذا) في (?:أكثر|اكثر) من تقرير|"
+    r"what(?:'s| is| are) (?:the|your) sources?(?: (?:for this|of this|for that))?|"
+    r"(?:the )?sources?|which report(?: is (?:this|that) from)?|(?:only|just) one (?:report|source))",
+    re.IGNORECASE,
+)
+PUBLISHER_COUNT_RE = re.compile(
+    r"(?:كم (?:عدد |لديك |عندك )?(?:من )?(?:ال)?تقارير (?:من|لدى|الصادرة عن) (?P<ar>.+)|"
+    r"how many reports (?:do you have )?(?:from|by) (?P<en>.+))",
     re.IGNORECASE,
 )
 REPORT_CATALOG_RE = re.compile(
@@ -520,16 +582,23 @@ GREETING = (
 WELLBEING = (
     r"(?:عامل(?:ة|ه)? ايه|ازيك|ازي حضرتك|اخبارك ايه|ايه اخبارك|"
     r"كيف حالك|كيفك|كيف الحال|شلونك|شو اخبارك|طمني عليك|"
-    r"how are you(?: doing)?|how are things|how s it going|what s up)"
+    r"how (?:are|r) (?:you|u|ya)(?: doing)?|how (?:you|u) doing|how ru|hru|"
+    r"how are things|how s it going|what s up|wassup|sup)"
 )
 SOCIAL_TURNS = (
-    (re.compile(rf"(?:{GREETING} )?(?:انت )?{WELLBEING}(?: انت)?"), "أنا بخير، شكرًا لسؤالك! كيف حالك؟"),
-    (re.compile(r"(?:و)?(?:ال)?سلام عليكم(?: ورحمة الله(?: وبركاته)?)?"), "وعليكم السلام! كيف يمكنني مساعدتك؟"),
-    (re.compile(r"صباح (?:الخير|النور)|good morning"), "صباح النور! كيف يمكنني مساعدتك؟"),
-    (re.compile(r"مساء (?:الخير|النور)|good (?:afternoon|evening)"), "مساء النور! كيف يمكنني مساعدتك؟"),
-    (re.compile(GREETING), "مرحبًا! كيف يمكنني مساعدتك اليوم؟"),
+    (re.compile(rf"(?:{GREETING} )?(?:انت )?{WELLBEING}(?: انت)?"),
+     "أنا بخير، شكرًا لسؤالك! كيف حالك؟", "I’m doing well, thanks for asking! How are you?"),
+    (re.compile(r"(?:و)?(?:ال)?سلام عليكم(?: ورحمة الله(?: وبركاته)?)?"),
+     "وعليكم السلام! كيف يمكنني مساعدتك؟", "Hello! How can I help?"),
+    (re.compile(r"صباح (?:الخير|النور)|good morning"),
+     "صباح النور! كيف يمكنني مساعدتك؟", "Good morning! How can I help?"),
+    (re.compile(r"good afternoon"),
+     "مرحبًا! كيف يمكنني مساعدتك؟", "Good afternoon! How can I help?"),
+    (re.compile(r"مساء (?:الخير|النور)|good evening"),
+     "مساء النور! كيف يمكنني مساعدتك؟", "Good evening! How can I help?"),
+    (re.compile(GREETING), "مرحبًا! كيف يمكنني مساعدتك اليوم؟", "Hi! How can I help you today?"),
     (re.compile(r"شكرا(?: جزيلا| لك| جدا)?|متشكر(?: جدا)?|تسلم|مشكور|thank you(?: so much)?|thanks(?: a lot)?"),
-     "على الرحب والسعة!"),
+     "على الرحب والسعة!", "You’re welcome!"),
 )
 SUMMARY_FILLER_RE = re.compile(
     r"\b(?:please|the|this|that|document|report|for me|of|briefly|in detail)\b|"
@@ -568,8 +637,39 @@ def _contextual_search_query(query: str, history: list[dict[str, str]] | None) -
         return query
     previous_user = next((m.get("content", "") for m in reversed(history) if m.get("role") == "user"), "")
     previous_answer = next((m.get("content", "") for m in reversed(history) if m.get("role") == "assistant"), "")
+    if re.search(r"20\d{2}|٢٠[٠-٩]{2}", query):
+        previous_user = re.sub(r"\d{4}", "", previous_user)
+        previous_answer = ""
     parts = [part.strip() for part in (previous_user, previous_answer[:350], query) if part and part.strip()]
     return " ".join(parts)[-900:] or query
+
+
+def is_source_followup(query: str) -> bool:
+    return bool(SOURCE_FOLLOW_UP_RE.fullmatch(query.strip(" ؟?!.،\n\t")))
+
+
+def _source_followup(sources: list[dict], language: str) -> dict:
+    by_document = {}
+    for source in sources:
+        title = source.get("document_title") or source.get("document_name")
+        if title:
+            by_document.setdefault(source["document_id"], title)
+    if not by_document:
+        answer = (
+            "لا توجد إحالة موثّقة للرد السابق. أعد طرح السؤال لأبحث عن مصدر يدعم الإجابة."
+            if language == "ar" else
+            "There is no verified citation for the previous answer. Ask the question again to look for supporting evidence."
+        )
+    else:
+        heading, note = (
+            (f"عدد التقارير التي استند إليها الرد السابق: {len(by_document)}.",
+             "هذه مصادر الرد السابق، وقد توجد تقارير أخرى تتناول الموضوع.")
+            if language == "ar" else
+            (f"Reports cited in the previous answer: {len(by_document)}.",
+             "Other reports may cover the same topic.")
+        )
+        answer = heading + "\n" + "\n".join(f"• {title}" for title in by_document.values()) + "\n\n" + note
+    return {"answer": answer, "sources": sources, "all_contexts": sources, "language": language, "usage": {}}
 
 
 def _is_report_catalog_request(query: str) -> bool:
@@ -581,12 +681,15 @@ def _is_acknowledgment(query: str) -> bool:
     return bool(ACKNOWLEDGMENT_RE.fullmatch(normalized))
 
 
-def _social_reply(query: str) -> str | None:
+def _social_reply(query: str, language: str) -> str | None:
     """Match a complete social turn so a greeting followed by a question still searches."""
     normalized = query.casefold().translate(str.maketrans("أإآٱ", "اااا"))
     normalized = re.sub(r"[\u0640\u064b-\u065f\u0670]", "", normalized)
     normalized = re.sub(r"[\W_]+", " ", normalized).strip()
-    return next((answer for pattern, answer in SOCIAL_TURNS if pattern.fullmatch(normalized)), None)
+    for pattern, arabic, english in SOCIAL_TURNS:
+        if pattern.fullmatch(normalized):
+            return arabic if language == "ar" else english
+    return None
 
 
 def _is_report_catalog_continuation(query: str) -> bool:
@@ -609,7 +712,9 @@ def _title_match_score(requested_title: str, document_title: str) -> float:
     return matched / len(requested)
 
 
-async def _summarize_chunk_batches(chunks: list[dict[str, Any]], model: str | None) -> str:
+async def _summarize_chunk_batches(
+    chunks: list[dict[str, Any]], model: str | None, language: str | None = None,
+) -> str:
     """Map-reduce all chunks in order so long reports get a whole-document summary."""
     import asyncio
 
@@ -631,6 +736,11 @@ async def _summarize_chunk_batches(chunks: list[dict[str, Any]], model: str | No
 
     llm = create_llm(model=model)
 
+    output_language = {
+        "ar": "اكتب الملخص بالعربية الفصحى.",
+        "en": "Write the summary in English.",
+    }.get(language, "اكتب الملخص بلغة التقرير.")
+
     async def summarize_group(group: list[dict[str, Any]], final: bool = False) -> str:
         if group and all(part.get("_summary") for part in group):
             text = "\n\n".join(part["_summary"] for part in group)
@@ -640,16 +750,15 @@ async def _summarize_chunk_batches(chunks: list[dict[str, Any]], model: str | No
             )
         if final:
             instruction = (
-                "اجمع الملخصات التالية في ملخص عربي واضح وشامل للتقرير. نظّم الأفكار في فقرات قصيرة "
+                "اجمع الملخصات التالية في ملخص واضح وشامل للتقرير. نظّم الأفكار في فقرات قصيرة "
                 "ونقاط عند الحاجة، واحتفظ بالأسماء والتواريخ والأرقام المهمة. لا تضف معلومات غير موجودة. "
-                "إذا كان النص بلغة أخرى، اكتب الملخص بلغته."
             )
         elif group and all(part.get("_summary") for part in group):
             instruction = "اختصر هذه الملخصات مع الحفاظ على الحقائق والأرقام المهمة ودون إضافة معلومات."
         else:
             instruction = (
                 "لخّص هذه المقاطع من تقرير واحد في نقاط مركزة، مع الحفاظ على المعلومات والأرقام والأسماء المهمة. "
-                "لا تخترع معلومات، واكتب بلغة التقرير."
+                "لا تخترع معلومات."
             )
         response = await asyncio.to_thread(
             llm.chat,
@@ -658,7 +767,7 @@ async def _summarize_chunk_batches(chunks: list[dict[str, Any]], model: str | No
                 {
                     "role": "user",
                     "content": (
-                        f"{instruction}\n\n{text}\n\n"
+                        f"{instruction}\n{output_language}\n\n{text}\n\n"
                         "ملاحظة: قد يحتوي OCR على كلمات أو أسطر مكررة؛ تعامل معها كضوضاء ولا تكررها في الملخص."
                     ),
                 },
@@ -698,7 +807,10 @@ async def _summarize_named_document(
     """Resolve a named report and summarize its complete ordered chunk set."""
     if not title_query:
         return {
-            "answer": "أكيد، أقدر ألخّصه لك. اكتب اسم التقرير المقصود عشان أجيب محتواه الصحيح.",
+            "answer": (
+                "يمكنني تلخيصه. ما اسم التقرير الذي تقصده؟" if language == "ar"
+                else "I can summarize it. Which report do you mean?"
+            ),
             "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
         }
 
@@ -721,7 +833,10 @@ async def _summarize_named_document(
     ranked = [pair for pair in ranked if pair[0] >= 0.45]
     if not ranked:
         return {
-            "answer": "مش لاقي تقريرًا مطابقًا للاسم ده في الملفات المتاحة. ابعت اسمه كما يظهر في قائمة الملفات، وهحاول أبحث عنه.",
+            "answer": (
+                "لم أجد تقريرًا بهذا الاسم. هل يمكنك كتابة عنوانه كما يظهر في قائمة الملفات؟"
+                if language == "ar" else "I couldn’t find a report by that name. Can you share its title as listed?"
+            ),
             "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
         }
 
@@ -729,7 +844,10 @@ async def _summarize_named_document(
     if len(ranked) > 1 and ranked[1][0] >= best_score - 0.05:
         choices = "، ".join(item.get("document_title", "") for _, item in ranked[:3])
         return {
-            "answer": f"لقيت أكثر من تقرير ممكن تقصده: {choices}. أي واحد تحب ألخّصه؟",
+            "answer": (
+                f"وجدت أكثر من تقرير مطابق: {choices}. أيّ تقرير تود تلخيصه؟"
+                if language == "ar" else f"I found several matching reports: {choices}. Which one should I summarize?"
+            ),
             "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
         }
 
@@ -739,7 +857,10 @@ async def _summarize_named_document(
         chunks = await get_document_chunks(document["document_id"], user_id=user_id)
     if not chunks:
         return {
-            "answer": "لقيت التقرير، لكن محتواه غير متاح حاليًا. جرّب إعادة رفعه أو فهرسته.",
+            "answer": (
+                "وجدت التقرير، لكن محتواه غير متاح حاليًا." if language == "ar"
+                else "I found the report, but its contents are currently unavailable."
+            ),
             "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
         }
 
@@ -747,7 +868,7 @@ async def _summarize_named_document(
 
 
 async def _summary_result(query, chunks, document, best_score, model, language):
-    answer = strip_ocr_page_markers(await _summarize_chunk_batches(chunks, model=model))
+    answer = strip_ocr_page_markers(await _summarize_chunk_batches(chunks, model=model, language=language))
     if not answer:
         raise RuntimeError("Document summarization returned an empty answer")
 
@@ -785,7 +906,7 @@ async def _summary_result(query, chunks, document, best_score, model, language):
     ]
     return {
         "answer": answer,
-        "sources": all_sources,
+        "sources": [{**all_sources[0], "scope": "report", "snippet": "", "page": None}],
         "all_contexts": all_sources,
         "model": model,
         "language": language,
@@ -826,11 +947,7 @@ async def summarize_document(text: str, model: str | None = None, max_chars: int
 
 
 def compute_confidence(all_contexts: list[dict[str, Any]]) -> float | None:
-    """Compute a 0..1 answer confidence from retrieval quality.
-
-    Real signal: mean cosine similarity of retrieved chunks, damped
-    by a coverage factor. The previous version read fused RRF rank scores
-    (~1/60 per leg) — a near-constant ~0.03 regardless of input.
+    """Compute a retrieval relevance signal, not a probability of correctness.
 
     Args:
         all_contexts: list of {"retrieval_score"|"score": float, ...} dicts.
@@ -841,10 +958,7 @@ def compute_confidence(all_contexts: list[dict[str, Any]]) -> float | None:
     if not all_contexts:
         return None
     scores = [max(0.0, min(1.0, c.get("retrieval_score", c.get("score", 0.0)))) for c in all_contexts]
-    mean_relevance = sum(scores) / len(scores)
-    # Penalize low-retrieval answers: fewer than 3 chunks is a weak signal.
-    coverage = min(1.0, len(all_contexts) / 3.0)
-    return round(mean_relevance * coverage, 3)
+    return round(sum(scores) / len(scores), 3)
 
 
 # ---------------------------------------------------------------------------
@@ -888,6 +1002,7 @@ async def rag_query(
     user_id: str | None = None,
     catalog_offset: int | None = None,
     report_id: str | None = None,
+    previous_sources: list[dict] | None = None,
 ) -> dict[str, Any]:
     """Execute the full RAG pipeline end-to-end.
 
@@ -920,19 +1035,6 @@ async def rag_query(
             "language": "en",
         }
 
-    social_reply = _social_reply(query)
-    if social_reply:
-        return {
-            "answer": social_reply,
-            "sources": [],
-            "all_contexts": [],
-            "model": None,
-            "language": "ar",
-            "usage": {},
-            "confidence": 1.0,
-            "needs_human": False,
-        }
-
     # Step 1: Detect language
     if lang == "auto":
         try:
@@ -944,6 +1046,23 @@ async def rag_query(
     else:
         language = lang
 
+    if is_source_followup(query):
+        return {**_source_followup(previous_sources or [], language), "model": model}
+
+    social_reply = _social_reply(query, language)
+    if social_reply:
+        return {
+            "answer": social_reply,
+            "response_kind": "social",
+            "sources": [],
+            "all_contexts": [],
+            "model": None,
+            "language": language,
+            "usage": {},
+            "confidence": 1.0,
+            "needs_human": False,
+        }
+
     # Step 1.5: Model routing — resolve None to a concrete model first
     from app.core.llm import route_model
 
@@ -951,7 +1070,7 @@ async def rag_query(
 
     if _is_acknowledgment(query):
         answer = (
-            "تمام، أنا معاك. اسألني عن التقرير أو المعلومة اللي محتاجها، وأنا أبحث في محتواه."
+            "حسنًا، اسألني عن التقرير أو المعلومة التي تحتاج إليها، وسأبحث عنها."
             if language == "ar"
             else "Sure, I’m here. Ask me about a report or a detail you need, and I’ll look it up."
         )
@@ -968,13 +1087,31 @@ async def rag_query(
 
     if CAPABILITY_INTENT_RE.search(query):
         answer = (
-            "أقدر أبحث في التقارير والملفات المتاحة، وأجاوبك مع ذكر المصدر. أقدر كمان ألخّص تقريرًا كاملًا "
-            "أو أوضح لك معلومة فيه. اكتب سؤالك أو اسم التقرير اللي تحب نبدأ به."
+            "يمكنني البحث في التقارير والملفات المتاحة والإجابة مع ذكر المصادر. يمكنني أيضًا أن ألخّص تقريرًا كاملًا "
+            "أو أوضّح معلومة فيه. اكتب سؤالك أو اسم التقرير الذي تريد البدء به."
             if language == "ar"
             else "I can search the available reports and files, answer with sources, summarize a full report, "
             "or explain a detail from it. Tell me what you need or name the report to start."
         )
         return {"answer": answer, "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {}}
+
+    publisher_request = PUBLISHER_COUNT_RE.fullmatch(query.strip(" ؟?!.،\n\t"))
+    if publisher_request and not report_id:
+        publisher = publisher_request["ar"] or publisher_request["en"]
+        issuers = await asyncio.to_thread(library.publisher_counts, publisher)
+        if issuers:
+            total = sum(count for _, count in issuers)
+            heading = (f"يوجد {total} تقريرًا منشورًا في مكتبة التقارير النصية للجهات المطابقة:"
+                       if language == "ar" else f"The published text library has {total} reports from matching publishers:")
+            answer = heading + "\n" + "\n".join(f"• {name} — {count}" for name, count in issuers[:8])
+            if len(issuers) > 8:
+                answer += ("\nحدّد اسم الجهة لعرض عدد تقاريرها."
+                           if language == "ar" else "\nUse the full publisher name to see its count.")
+        else:
+            answer = ("لم أجد جهة بهذا الاسم في بيانات الناشرين لمكتبة التقارير النصية."
+                      if language == "ar" else "I found no matching publisher in the text library’s metadata.")
+        return {"answer": answer, "sources": [], "all_contexts": [], "model": model,
+                "language": language, "usage": {}, "needs_human": False}
 
     # Catalog requests must use the authoritative document table, not top-k
     # semantic chunks. Page results to keep the answer and request lightweight.
@@ -990,7 +1127,7 @@ async def rag_query(
         if not reports:
             if total == 0:
                 answer = (
-                    "مفيش تقارير مشتركة ومفهرسة متاحة حاليًا."
+                    "لا تتوفر حاليًا تقارير مشتركة ومفهرسة."
                     if language == "ar"
                     else "There are no indexed shared reports available right now."
                 )
@@ -1059,20 +1196,31 @@ async def rag_query(
     else:
         results = await search_documents(query=search_query, top_k=top_k, lang=language, user_id=user_id)
 
+    refined = []
     if not report_id and user_id and library.DEFAULT.exists():
-        extra = await asyncio.to_thread(library.passages, search_query, None, top_k)
+        extra, refined = await asyncio.gather(
+            asyncio.to_thread(library.passages, search_query, None, top_k),
+            asyncio.to_thread(library.statistical_passages, search_query),
+        )
         # Preserve native ranking and blend only text matches with enough coverage.
         extra = [r for r in extra if r["retrieval_score"] >= 0.53]
-        if extra:
-            ordered = []
+        if extra or refined:
+            ordered = list(refined[:2])
             for i in range(max(len(results), len(extra))):
                 if i < len(results):
                     ordered.append(results[i])
                 if i < len(extra):
                     ordered.append(extra[i])
-            results = ordered[:top_k]
+            unique = {}
+            seen_text = set()
+            for row in ordered:
+                body = " ".join(row.get("text", "").split())
+                if body not in seen_text:
+                    seen_text.add(body)
+                    unique.setdefault((row["document_id"], row["chunk_index"]), row)
+            results = list(unique.values())[:top_k]
     # Step 3: Assemble context
-    context_string, contexts = assemble_context(results)
+    context_string, contexts = assemble_context(results, max_tokens=6000 if top_k >= 12 else DEFAULT_MAX_CONTEXT_TOKENS)
 
     # Step 4-5: Generate answer
     response = await generate_answer(
@@ -1088,12 +1236,22 @@ async def rag_query(
 
     # Step 6: Extract citations
     citations = extract_citations(raw_answer, contexts)
+    use_excerpt = False
+    if not citations and refined and refined[0]["retrieval_score"] >= 0.73:
+        best = refined[0]
+        for index, ctx in enumerate(contexts, start=1):
+            if (ctx.document_id, ctx.chunk_index) == (best["document_id"], best["chunk_index"]) and _figures(ctx.text):
+                # This passage is shown as a direct quotation, never attributed to the model's uncited prose.
+                citations = extract_citations(f"[Doc {index}]", contexts)
+                use_excerpt = True
+                break
     answer = format_answer_for_display(raw_answer)
 
     # Select an excerpt from the original context before truncation.
     context_text = {(ctx.document_id, ctx.chunk_index): ctx.text for ctx in contexts}
     sources_list = []
     for c in citations:
+        evidence_text = context_text.get((c.document_id, c.chunk_index), c.text_snippet)
         sources_list.append(
             {
                 "document_id": c.document_id,
@@ -1101,13 +1259,17 @@ async def rag_query(
                 "document_title": c.document_title,
                 "chunk_index": c.chunk_index,
                 "snippet": generate_snippet(
-                    context_text.get((c.document_id, c.chunk_index), c.text_snippet), query
+                    evidence_text, f"{query}\n{answer}", max_chars=420,
                 ),
+                "evidence_text": evidence_text,
                 "page": c.source_page,
                 "score": c.score,
                 "language": c.language,
             }
         )
+    answer = _guard_figures(answer, query, sources_list, language, use_excerpt=use_excerpt)
+    for source in sources_list:
+        source.pop("evidence_text")
 
     # Also include all context sources with snippets
     all_sources = []
@@ -1128,7 +1290,7 @@ async def rag_query(
 
     return {
         "answer": answer,
-        "sources": sources_list if sources_list else all_sources,
+        "sources": sources_list,
         "all_contexts": all_sources,
         "model": response.get("model", model),
         "language": language,

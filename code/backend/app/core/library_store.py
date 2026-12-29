@@ -19,6 +19,16 @@ def visible(ids):
     with database() as db:
         return all(db.execute("SELECT 1 FROM docs WHERE id=? AND published=1",(ident,)).fetchone() for ident in ids)
 
+
+def published_ids(ids: set[str]) -> set[str]:
+    if not ids or not DEFAULT.exists():
+        return set()
+    with database() as db:
+        placeholders = ",".join("?" for _ in ids)
+        return {row[0] for row in db.execute(
+            f"SELECT id FROM docs WHERE published=1 AND id IN ({placeholders})", tuple(ids)
+        )}
+
 def ingest(files):
     results=[]
     with database(create=True) as db:
@@ -160,6 +170,23 @@ def passages(question, scope, limit):
     return [as_full(row) for row in find(question, scope, limit)]
 
 
+def statistical_passages(question: str, limit: int = 3) -> list[dict]:
+    """Search common statistical wording alongside customers' conversational phrasing."""
+    query = norm(question)
+    years = " ".join(dict.fromkeys(re.findall(r"(?<!\d)(?:19|20)\d{2}(?!\d)", query)))
+    saudi = "السعودية" if re.search(r"السعود|المملكة(?:\s|$)|\bsaudi\b", query) else ""
+    if re.search(r"مسكن|مساكن|منازل|منزل|بيت|بيوت|home", query) and re.search(r"ملك|ملكي|own", query):
+        terms = f"الأسر {saudi} تملك مسكنا واحدا"
+    elif re.search(r"النمو الاقتصادي|نمو اقتصادي|gdp|economic growth", query):
+        terms = f"الناتج المحلي الإجمالي معدل النمو {saudi}"
+    elif re.search(r"نمو السكان|النمو السكاني|عدد السكان|عدد سكان|population growth|population of", query):
+        terms = f"إجمالي السكان معدل النمو السكاني {saudi}"
+    else:
+        return []
+    return [row for row in passages(f"{terms} {years}", None, limit)
+            if row["retrieval_score"] >= 0.62 and (not years or any(year in norm(row["text"]) for year in years.split()))]
+
+
 def report_ids(title):
     if not title or not DEFAULT.exists():
         return []
@@ -185,3 +212,17 @@ def titles(offset, limit):
         rows = db.execute("""SELECT title,year FROM docs WHERE published=1
             ORDER BY created DESC,id LIMIT ? OFFSET ?""", (limit, offset))
         return [{"document_title": label(row)} for row in rows], total
+
+
+def publisher_counts(publisher: str) -> list[tuple[str, int]]:
+    """Count published TXT reports by issuer metadata, never by mentions in report text."""
+    query = norm(publisher).removeprefix("the ").strip()
+    query = {"saudi central bank": "البنك المركزي السعودي", "sama": "البنك المركزي السعودي"}.get(query, query)
+    if len(query) < 3 or not DEFAULT.exists():
+        return []
+    with database() as db:
+        rows = db.execute(
+            "SELECT source, count(*) FROM docs WHERE published=1 AND source<>'' GROUP BY source "
+            "ORDER BY count(*) DESC, source"
+        )
+        return [(source, count) for source, count in rows if query in norm(source)]

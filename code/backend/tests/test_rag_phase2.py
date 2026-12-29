@@ -23,11 +23,11 @@ class TestComputeConfidence:
         assert conf is not None
         assert conf < 0.3
 
-    def test_few_contexts_penalized(self):
+    def test_one_relevant_source_is_not_penalized_for_its_count(self):
         single = compute_confidence([{"score": 1.0}])
         three = compute_confidence([{"score": 1.0}] * 3)
         assert single is not None and three is not None
-        assert single < three  # coverage factor penalizes 1 chunk
+        assert single == three
 
     def test_score_clamped_to_unit(self):
         conf = compute_confidence([{"score": 5.0}] * 3)

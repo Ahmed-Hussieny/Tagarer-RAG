@@ -193,6 +193,18 @@ class TestGenerateSnippet:
 
 
 class TestExtractCitations:
+    def test_grouped_citations_only_reference_valid_passages(self):
+        from app.core.rag import format_answer_for_display
+
+        results = [{"text": ""}, {"text": "Saudi Arabia registered 11% growth in H1 2022.",
+                                  "document_id": "gcc", "chunk_index": 42}]
+        prompt, contexts = assemble_context(results)
+        assert "[Doc 1, Chunk 42]" in prompt
+        answer = "The period was H1 2022 [Doc 1, doc 5]."
+        assert [citation.document_id for citation in extract_citations(answer, contexts)] == ["gcc"]
+        assert format_answer_for_display(answer) == "The period was H1 2022."
+        assert not extract_citations("Wrong passage [Doc 1, Chunk 90]", contexts)
+
     def test_extract_basic_citations(self):
         answer = "The revenue grew by 15% in Q3 [Doc 1]. Operating expenses decreased [Doc 2]."
         sources = [
@@ -291,7 +303,7 @@ class TestRagQuery:
         result = await rag_query("لخصلي التقرير السنوي للهيئة العامة للطيران المدني لعام 2013م", user_id="user-1")
 
         assert result["answer"] == "ملخص شامل للتقرير."
-        summarize.assert_awaited_once_with(chunks, model="test-model")
+        summarize.assert_awaited_once_with(chunks, model="test-model", language="ar")
         assert len(result["all_contexts"]) == 5
         assert {item["chunk_index"] for item in result["all_contexts"]} == {0, 7, 14, 22, 29}
 
@@ -310,12 +322,13 @@ class TestRagQuery:
         monkeypatch.setattr("app.core.rag.create_llm", lambda **kwargs: llm)
         chunks = [{"chunk_index": i, "text": f"source-{i}", "token_count": 15001} for i in range(6)]
 
-        result = await _summarize_chunk_batches(chunks, model="test-model")
+        result = await _summarize_chunk_batches(chunks, model="test-model", language="en")
 
         assert result == "summary"
         assert llm.chat.call_count == 8  # six map calls, one reduction, one final summary
         mapped_texts = [call.args[0][1]["content"] for call in llm.chat.call_args_list[:6]]
         assert all(f"source-{index}" in content for index, content in enumerate(mapped_texts))
+        assert all("Write the summary in English." in call.args[0][1]["content"] for call in llm.chat.call_args_list)
 
     async def test_empty_query(self):
         result = await rag_query("")

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from typing import Any
 
 from app.core.config import settings
 
@@ -43,8 +44,8 @@ def new_session_id() -> str:
     return str(uuid.uuid4())
 
 
-def get_history(session_id: str) -> list[dict[str, str]]:
-    """Return [{role, content}] history for a session (oldest first)."""
+def get_history(session_id: str) -> list[dict[str, Any]]:
+    """Return session messages and saved citations, oldest first."""
     try:
         raw = _get_redis().lrange(_key(session_id), 0, MAX_HISTORY - 1)
         history = []
@@ -59,12 +60,20 @@ def get_history(session_id: str) -> list[dict[str, str]]:
         return []
 
 
-def append_message(session_id: str, role: str, content: str) -> None:
+def append_message(
+    session_id: str, role: str, content: str, *,
+    sources: list[dict] | None = None, response_kind: str | None = None,
+) -> None:
     """Append a message and trim history to MAX_HISTORY (FIFO)."""
     try:
         r = _get_redis()
         key = _key(session_id)
-        r.rpush(key, json.dumps({"role": role, "content": content[:2000]}))
+        message: dict[str, Any] = {"role": role, "content": content[:2000]}
+        if sources:
+            message["sources"] = sources[:20]
+        if response_kind:
+            message["response_kind"] = response_kind
+        r.rpush(key, json.dumps(message))
         r.ltrim(key, -MAX_HISTORY, -1)
         r.expire(key, SESSION_TTL_SECONDS)
     except Exception as exc:
