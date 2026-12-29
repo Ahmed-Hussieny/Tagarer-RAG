@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from itertools import combinations
 
-from app.core import library_store as library
+from app.core import library_store as library, research_flow
 from app.core.report_library import DIAC, norm
 
 _YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
@@ -161,11 +161,15 @@ def compare(query, language):
         checked, observations = set(), []
         for row in rows:
             checked.add(row["doc"])
-            observations.extend(o for o in extract(dict(row)) if not year or o.year == year[0])
+            candidates = [o for o in extract(dict(row)) if not year or o.year == year[0]]
+            research_flow.event("comparison_candidate", search=terms, document=row["doc"], chunk=row["part"],
+                                page=row["page"], reason="matched" if candidates else "period_scope_or_value_unverified")
+            observations.extend(candidates)
     pair = _pair(observations)
     ar = language == "ar"
     result = dict(sources=[], all_contexts=[], language=language, usage={}, model=None, confidence=None)
     if not pair:
+        research_flow.event("abstained", reason="no_comparable_pair")
         result["answer"] = (
             "لم أجد في المقاطع المنشورة التي فحصتها تقريرين يوثّقان نمو الناتج المحلي الإجمالي الحقيقي للمملكة للسنة نفسها مع رقم الصفحة. لذلك لا أستطيع إثبات التعارض أو نفيه."
             if ar else "I could not verify two page-cited estimates of annual Saudi real GDP growth for the same year. The evidence is insufficient to establish or rule out a conflict."

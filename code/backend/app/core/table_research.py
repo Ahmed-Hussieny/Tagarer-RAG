@@ -5,7 +5,7 @@ from collections import defaultdict
 from decimal import Decimal, ROUND_HALF_UP
 import re
 
-from app.core import library_store as library, stat_index
+from app.core import library_store as library, stat_index, research_flow
 from app.core.report_library import norm, DIAC
 from app.core.comparison import _YEAR, _SAUDI, _OTHER
 
@@ -88,6 +88,7 @@ def series_rows(db, y, report_id):
     )
     indexed = stat_index.attach(db)
     for r in rows:
+        research_flow.event("population_candidate", search=terms, document=r["doc"], chunk=r["part"], page=r["page"])
         s = norm(r["body"])
         if not _SAUDI.search(s) or _OTHER.search(s):
             continue
@@ -322,6 +323,8 @@ def columns(query, language, report_id):
             sql += " AND d.id=?"
             args.append(report_id)
         for r in db.execute(sql, args):
+            research_flow.event("table_candidate", years=years, label=r["label"], document=r["doc"],
+                                chunk=r["part"], page=r["page"])
             label = r["label"]
             if not quoted:
                 subject = q[: issuer.start()] if issuer else q
@@ -352,6 +355,7 @@ def columns(query, language, report_id):
             matches[key][r["doc"]] = r
     if not matches:
         if issuer and quoted:
+            research_flow.event("abstained", reason="no_table_row_matching_issuer_and_period")
             return result(
                 [
                     "لم أتمكن من توثيق الصف والسنوات المطلوبة من جدول الجهة المحددة."

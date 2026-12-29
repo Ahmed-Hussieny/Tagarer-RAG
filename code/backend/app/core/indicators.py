@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from itertools import combinations
 
-from app.core import library_store as library, stat_index, table_research
+from app.core import library_store as library, stat_index, table_research, research_flow
 from app.core.comparison import _STAGE, _YEAR, _SAUDI, _FORECAST, _OTHER
 from app.core.report_library import norm
 from app.core.research import _PERIODS
@@ -177,7 +177,8 @@ def plan(query):
         )
     ):
         return None
-    cross = bool(_COMPARE.search(q)) and len(years) < 2
+    relative = re.search(r"العام السابق|السنة السابقة|الربع السابق|previous year|last year|previous quarter", q)
+    cross = bool(_COMPARE.search(q)) and len(years) < 2 and not relative
     if not cross and not years:
         return None
     if re.search(
@@ -539,7 +540,11 @@ def scan(p, report_id):
                     args.append(report_id)
                 for row in db.execute(sql + " ORDER BY terms.rowid DESC LIMIT 1200", args):
                     checked.add(row["doc"])
-                    facts.extend(extract(dict(row), metric, p))
+                    items = list(extract(dict(row), metric, p))
+                    research_flow.event("indicator_candidate", document=row["doc"], chunk=row["part"],
+                                        page=row["page"], search=expr,
+                                        reason="matched" if items else "period_scope_or_value_unverified")
+                    facts.extend(items)
     return facts, checked
 
 
@@ -766,6 +771,18 @@ async def investigate(p, language, user_id, report_id):
     chosen = choose(facts, p)
     population=table_research.population_query(p.question)
     wants_growth=population and table_research._GROWTH.search(p.question)
+    if population and research_flow.official_requested(p.question):
+        observed = [fact for fact in facts if re.search(r"الهيئة العامة للاحصاء|general authority for statistics",
+                                                        norm(fact.row["source"] or ""))]
+        chosen = choose(observed, p)
+        if not chosen:
+            research_flow.event("abstained", reason="official_observation_unverified")
+            response = render(p, {}, checked, language)
+            response["answer"] = (
+                "لم أتحقق من رقم سكاني رسمي للفترة المطلوبة في التقارير المفهرسة."
+                if language == "ar" else "I could not verify an official population figure for the requested period in the indexed reports."
+            )
+            return response
     if population and library.DEFAULT.is_file() and (not chosen or re.search("توقع|projection|forecast",p.question)):
         projection=await asyncio.to_thread(table_research.projections,p.question,language,report_id)
         if projection:return projection
@@ -813,6 +830,8 @@ async def investigate(p, language, user_id, report_id):
                 break
     if not checked and not p.cross and not library.DEFAULT.is_file():
         return None  # retain ordinary retrieval for open-ended or non-numeric wording
+    if not chosen:
+        research_flow.event("abstained", reason="no_qualified_indicator_evidence")
     response=render(p, chosen, checked, language)
     if wants_growth:
         response["answer"]+="\n\n"+("لم أتحقق من معدل النمو السنوي أو من قيمتين متتاليتين متكافئتين لحسابه." if language=="ar" else "I could not verify the annual growth rate or two comparable consecutive observations.")
