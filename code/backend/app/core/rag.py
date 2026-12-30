@@ -306,7 +306,14 @@ def build_rag_prompt(
         # Limit history to last 6 messages to avoid context overflow
         for msg in history[-6:]:
             if msg.get("role") in ("user", "assistant"):
-                messages.append({"role": msg["role"], "content": msg["content"]})
+                content = msg["content"]
+                if msg["role"] == "assistant":
+                    # Displayed answers use source-card numbers. Left in the history, the model
+                    # copies that style and its citations no longer resolve to a passage.
+                    content = _CARD_SOURCE_LINE.sub("", content)
+                    content = _CARD_MARKER.sub("", content).strip()
+                if content:
+                    messages.append({"role": msg["role"], "content": content})
 
     # Build user message with context
     if context:
@@ -358,6 +365,26 @@ _CITATION = r"Doc\s+(\d+)(?:\s*[,،]\s*Chunk\s+(\d+))?"
 CITATION_PATTERN = re.compile(r"\[\s*" + _CITATION + r"\s*\]", re.IGNORECASE)
 _CITATION_GROUP = re.compile(r"\[\s*" + _CITATION + r"(?:\s*[,،;]\s*" + _CITATION + r")*\s*\]", re.IGNORECASE)
 _CITATION_ITEM = re.compile(_CITATION, re.IGNORECASE)
+
+
+# Source-card numbers as shown to customers: "[1]", and the "[1] title — p. 4" list line.
+_CARD_MARKER = re.compile(r"[ \t]*\[\s*[0-9٠-٩]{1,2}\s*\](?!\()")
+_CARD_SOURCE_LINE = re.compile(r"(?m)^[ \t]*\[\s*[0-9٠-٩]{1,2}\s*\][^\n]*(?:ص\.|p\.)[^\n]*$")
+
+
+def normalize_citations(answer: str, count: int) -> str:
+    """Read a bare "[2]" as "[Doc 2]" when the model used no [Doc N] marker at all.
+
+    Every figure is still checked against the passage it then points to.
+    """
+    if not answer or _CITATION_GROUP.search(answer):
+        return answer
+
+    def label(match):
+        number = int(re.sub(r"\D", "", match[0]))
+        return f" [Doc {number}]" if 1 <= number <= count else match[0]
+
+    return _CARD_MARKER.sub(label, answer)
 
 
 def extract_citations(
@@ -1643,6 +1670,7 @@ async def rag_query(
     raw_answer = response.get("answer", "")
     if not raw_answer.strip() or raw_answer.startswith("I'm sorry, I couldn't process your request right now. (Reason:"):
         raise LLMProviderError("No usable answer from language model")
+    raw_answer = normalize_citations(raw_answer, len(contexts))
 
     # Keep cited, verified parts of a multi-part response.
     if analysis_request and _has_unsupported_numeric_claim(raw_answer, query, contexts):
@@ -1717,7 +1745,8 @@ async def rag_query(
         }
     if use_excerpt or not citations:
         research_flow.event("validation", decision="excerpt_or_abstain",
-                            reason="unsupported_or_unaligned_claim" if use_excerpt else "no_citations")
+                            reason="unsupported_or_unaligned_claim" if use_excerpt else "no_citations",
+                            citations=len(citations))
     answer = _guard_figures(answer, query, sources_list, language, use_excerpt=use_excerpt)
     if not use_excerpt and sources_list and _figures(answer) and answer == format_answer_for_display(raw_answer):
         # Number visible source cards in citation order, never by raw retrieval rank.

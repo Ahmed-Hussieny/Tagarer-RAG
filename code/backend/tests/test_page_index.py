@@ -119,3 +119,43 @@ def test_private_uploads_keep_a_place_after_two_pages():
     pages = [dict(document_id="lib_a", chunk_index=n, source_page=n) for n in range(1, 9)]
     private = [dict(document_id="upload", chunk_index=0)]
     assert page_index.merge(pages, private, 5)[2]["document_id"] == "upload"
+
+
+FACTORIES = "كم عدد المصانع القائمة في السعودية حتى نهاية مايو 2023؟"
+CARD_HISTORY = [
+    {"role": "user", "content": "كم عدد النساء في السعودية وفقًا لتعداد 2022؟"},
+    {"role": "assistant", "content": "الإناث 12,496,629 (38.8%) [1].\n\n[1] تقرير تعداد السعودية للسكان لعام 2022م — ص. 4"},
+]
+
+
+def test_history_hides_card_numbers_from_the_model():
+    sent = rag.build_rag_prompt(FACTORIES, "context", history=CARD_HISTORY)
+    assert sent[2]["content"] == "الإناث 12,496,629 (38.8%)."
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("answer", "accepted"), [
+    ("بلغ عدد المصانع القائمة 10,966 مصنعًا [1].", True),
+    ("بلغ عدد المصانع القائمة 10,966 مصنعًا [Doc 1].", True),
+    ("بلغ عدد المصانع القائمة 77,777 مصنعًا [1].", False),
+    ("بلغ عدد المصانع القائمة 10,966 مصنعًا [9].", False),
+])
+async def test_bare_citation_is_accepted_only_with_supported_figures(index, monkeypatch, answer, accepted):
+    publish("f.txt", "النشرة الشهرية للصناعة والتعدين - مايو 2023م",
+            [(7, "إجمالي المؤشرات حتى نهاية مايو 2023 المصانع القائمة 10,966 ارتفاع نسبة التغير الشهري 0.86 %")])
+    page_index.build()
+
+    async def no_native(**_):
+        return []
+
+    async def generate(**_):
+        return {"answer": answer}
+
+    monkeypatch.setattr(rag, "hybrid_search", no_native)
+    monkeypatch.setattr(rag, "generate_answer", generate)
+    result = await rag.rag_query(FACTORIES, user_id="reader", history=CARD_HISTORY)
+    assert result["answer"].startswith("بلغ عدد المصانع القائمة 10,966") is accepted
+    if accepted:
+        assert result["sources"][0]["page"] == 7
+    else:
+        assert "77,777" not in result["answer"]
