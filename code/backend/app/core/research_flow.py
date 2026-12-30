@@ -36,7 +36,19 @@ _STOP_TERMS = set(library.keywords(" ".join(sorted(_STOP)))) | {t.removeprefix("
 
 
 def is_study(question):
-    return bool(_STUDY.search(norm(question).strip()))
+    q = norm(question).strip()
+    return bool(_STUDY.search(q) or re.search(r"(?:^|[،,]\s*و?)اعد جدول|[،,]\s*واعد (?:تقرير|دراسة)", q))
+
+
+def multi_document_summary(question):
+    q = norm(question)
+    return bool(
+        re.search(r"لخص|تلخيص|ملخص|summari[sz]e|summary", q)
+        and re.search(
+            r"(?:ال|لل)تقارير المتاحة|عدة تقارير|مختلف التقارير|التقارير المنشورة|multiple reports|across reports",
+            q,
+        )
+    )
 
 
 def forward_risk(question):
@@ -128,6 +140,19 @@ def audited(func):
 
 def research_queries(question):
     text = norm(question)
+    if multi_document_summary(text) and "برنامج الاسكان" in text:
+        return [
+            "برنامج الاسكان انجازات تملك الاسر السعودية",
+            "برنامج الاسكان المستفيدين التمويل السكني",
+            "برنامج الاسكان الوحدات السكنية العرض",
+        ]
+    if is_study(text) and re.search(r"قطاع السياحة|السياحة في المملكة", text):
+        return [
+            "السياحة السعودية الاداء اعداد السياح الانفاق السياحي",
+            "السياحة السعودية المستهدفات الاستراتيجية",
+            "السياحة السعودية فرص الاستثمار الضيافة",
+            "السياحة السعودية المخاطر تحديات",
+        ]
     if forward_risk(question):
         return ["مخاطر افاق الاقتصاد السعودي", "المخاطر الاقتصادية السعودية المالية النمو"]
     if re.search(r"الاصدارات الاولية|المراجعات الاحصائية", text):
@@ -197,7 +222,7 @@ def _rank(query, rows, *, horizon=False, housing=False):
     return [row for _, row in sorted(accepted, key=lambda item: item[0], reverse=True)]
 
 
-async def retrieve(question, rows, report_id, limit, use_local):
+async def retrieve(question, rows, report_id, limit, use_local, *, study=False):
     queries = research_queries(question)
     groups = (
         await asyncio.gather(*(asyncio.to_thread(library.passages, q, report_id, 8) for q in queries))
@@ -211,6 +236,22 @@ async def retrieve(question, rows, report_id, limit, use_local):
     housing = bool(re.search(r"سوق الاسكان|السوق العقاري|housing market", norm(question)))
     lanes = [_rank(q, group, horizon=horizon, housing=housing) for q, group in zip(queries, ranked)]
     lanes.append(_rank(question, rows, horizon=horizon, housing=housing))
+    if study and use_local:
+        # Second pass on the strongest published report for each dimension.
+        jobs = [
+            (q, lane[0]["document_id"])
+            for q, lane in zip(queries or [question], lanes)
+            if lane and library.is_report(lane[0]["document_id"])
+        ]
+        pages = await asyncio.gather(*(asyncio.to_thread(library.passages, q, doc, 3) for q, doc in jobs))
+        for (q, _), page_rows in zip(jobs, pages):
+            event(
+                "retrieved",
+                lane="within_candidate_report",
+                search=q,
+                passages=[identify(row) for row in page_rows],
+            )
+            lanes.append(_rank(q, page_rows, horizon=horizon, housing=housing))
     selected = {}
     for offset in range(max(map(len, lanes), default=0)):
         for lane in lanes:

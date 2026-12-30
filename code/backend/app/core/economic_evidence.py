@@ -385,6 +385,21 @@ def _housing(query, scope, ar):
 def answer(question, language, report_id=None, *, today=None):
     q = norm(question)
     today = today or date.today()
+    years = _YEAR.findall(q)
+    if (
+        len(set(years)) == 1
+        and int(years[0]) > today.year
+        and _ACTUAL.search(q)
+        and re.search(r"الناتج المحلي|gross domestic product|gdp", q)
+        and not _FORECAST.search(q)
+    ):
+        research_flow.event("abstained", reason="future_gdp_observation_requested")
+        line = (
+            f"عام {years[0]} لم يبدأ بعد، لذلك لا يوجد رقم فعلي للناتج المحلي الإجمالي لهذه السنة."
+            if language == "ar"
+            else f"{years[0]} has not started, so GDP for that year cannot yet be observed."
+        )
+        return table_research.result([line], [], language)
     if not library.DEFAULT.is_file():
         return None
     ar = language == "ar"

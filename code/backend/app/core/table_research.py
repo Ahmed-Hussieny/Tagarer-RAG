@@ -48,7 +48,10 @@ def source(row, quote):
 
 def result(lines, sources, language):
     for i, r in enumerate(sources, 1):
-        lines.append(f"[{i}] {r['document_title']} — {'ص.' if language == 'ar' else 'p.'} {r['page']}")
+        label = f"[{i}] {r['document_title']}"
+        if r.get("page") is not None:
+            label += f" — {'ص.' if language == 'ar' else 'p.'} {r['page']}"
+        lines.append(label)
     return dict(
         answer="\n\n".join(lines),
         sources=sources,
