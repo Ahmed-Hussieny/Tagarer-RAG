@@ -742,6 +742,7 @@ OWN_FILES_RE = re.compile(
     r"(?<![\u0621-\u06ff])(?:ملفاتي|ملفي|رفعته|رفعتها|رفعت|المرفوع)(?![\u0621-\u06ff])|"
     r"\bmy (?:own )?(?:files?|documents?|uploads?)\b|\bI uploaded\b", re.IGNORECASE)
 MAX_SUMMARY_BATCH_TOKENS = 15000
+_MAX_CHOICES = 5
 
 
 def _summary_title_from_request(query: str, history: list[dict[str, str]] | None = None) -> str:
@@ -765,6 +766,91 @@ def _summary_title_from_request(query: str, history: list[dict[str, str]] | None
             if len(prior) >= 3:
                 return prior
     return ""
+
+
+# The question that closes a numbered list of files; also how a list is recognised in the history.
+_CHOICE_PROMPT = {"ar": "أيّ ملف تود تلخيصه؟ اكتب رقمه.", "en": "Which one should I summarize? Reply with its number."}
+_ORDINALS = (
+    r"1|(?:ال)?[او]ول[يىه]?|first",
+    r"2|(?:ال)?[تث]ان[يى]?[هة]?|second",
+    r"3|(?:ال)?[تث]ال[تث][هة]?|third",
+    r"4|(?:ال)?رابع[هة]?|fourth",
+    r"5|(?:ال)?خامس[هة]?|fifth",
+)
+_CHOICE_WRAP = (
+    r"(?:(?:لخص(?:لي)?|عايز|اريد|اختار|رقم|الملف|التقرير|number|the|summari[sz]e)\s+)*(?:{})"
+    r"(?:\s+(?:واحد[هة]?|ملف|تقرير|فيهم|منهم|one|file|report|please|من فضلك|لو سمحت))*"
+)
+
+
+def _summary_choice(query: str, history: list[dict[str, str]] | None) -> tuple[str, int, str] | None:
+    """Read a reply to our numbered list: (the original request, position, label shown)."""
+    if not history or history[-1].get("role") != "assistant":
+        return None
+    offered = history[-1].get("content", "")
+    if not any(prompt in offered for prompt in _CHOICE_PROMPT.values()):
+        return None
+    labels = re.findall(r"^\d+\. (.+)$", offered, re.MULTILINE)
+    request = next((m.get("content", "") for m in reversed(history)
+                    if m.get("role") == "user" and SUMMARY_INTENT_RE.search(m.get("content", ""))), "")
+    if not labels or not request:
+        return None
+
+    def plain(value: str) -> str:
+        value = re.sub("[أإآ]", "ا", value.translate(_NUMBER_TRANSLATION).casefold())
+        return re.sub(r"[\W_]+", " ", value).strip()
+
+    reply = plain(query)
+    position = next((index for index, forms in enumerate(_ORDINALS)
+                     if re.fullmatch(_CHOICE_WRAP.format(forms), reply)), None)
+    if position is None and re.fullmatch(_CHOICE_WRAP.format(r"(?:ال)?اخير[هة]?|اخر|last"), reply):
+        position = len(labels) - 1
+    if position is None and re.fullmatch(r"(?:اي|any)(?:\s+(?:واحد[هة]?|ملف|one))?(?:\s+(?:فيهم|منهم))?", reply):
+        position = 0
+    if position is None and len(reply) >= 3:
+        named = [index for index, label in enumerate(labels) if reply in plain(label)]
+        position = named[0] if len(named) == 1 else None
+    if position is None or position >= len(labels):
+        return None
+    return request, position, labels[position]
+
+
+def _choice_labels(items: list[dict], language: str) -> list[str]:
+    """Titles as shown to the user, with the filename and upload date when they tell files apart."""
+    titles = [" ".join(str(item.get("document_title") or item.get("document_name") or "").split())[:140] for item in items]
+    labels = []
+    for title, item in zip(titles, items, strict=True):
+        name = " ".join(str(item.get("document_name") or "").split())[:80]
+        extra = [name] if titles.count(title) > 1 and name and name != title else []
+        if titles.count(title) > 1 and item.get("uploaded"):
+            extra.append(("رُفع في " if language == "ar" else "uploaded ") + item["uploaded"])
+        labels.append(f"{title} ({'، '.join(extra) if language == 'ar' else ', '.join(extra)})" if extra else title)
+    return labels
+
+
+def _pick(items: list[dict], choice: tuple[int, str] | None, language: str) -> dict | None:
+    """The chosen file, only if the list still reads as it did when it was shown."""
+    if not choice:
+        return None
+    labels = _choice_labels(items, language)
+    position, label = choice
+    if position < len(labels) and labels[position] == label:
+        return items[position]
+    return items[labels.index(label)] if labels.count(label) == 1 else None
+
+
+async def _drop_identical_uploads(items: list[dict], private: set[str], user_id: str | None) -> list[dict]:
+    """Keep the newest of several private uploads that hold exactly the same text."""
+    kept, seen = [], set()
+    for item in items:
+        if item["document_id"] in private:
+            chunks = await get_document_chunks(item["document_id"], user_id=user_id)
+            text = " ".join(" ".join(chunk["text"] for chunk in chunks).split())
+            if text and text in seen:
+                continue
+            seen.add(text)
+        kept.append(item)
+    return kept
 
 
 def _contextual_search_query(query: str, history: list[dict[str, str]] | None) -> str:
@@ -995,6 +1081,7 @@ async def _summarize_named_document(
     model: str | None,
     user_id: str | None,
     language: str,
+    choice: tuple[int, str] | None = None,
 ) -> dict[str, Any]:
     """Resolve a named report and summarize its complete ordered chunk set."""
     own_only = bool(OWN_FILES_RE.search(query))
@@ -1009,9 +1096,10 @@ async def _summarize_named_document(
     if own_only and not title_query and len(ready) == 1:
         title_query = ready[0]["document_title"]
         ready[0]["hits"], terms = 1, ["selected"]
-    if own_only and not title_query and own:
+    chosen = _pick(ready[:_MAX_CHOICES], choice, language)
+    if own_only and not title_query and own and not chosen:
         return _own_files_reply(own, language, model)
-    if not title_query:
+    if not title_query and not chosen:
         return {
             "answer": (
                 "يمكنني تلخيصه. ما اسم التقرير الذي تقصده؟" if language == "ar"
@@ -1026,6 +1114,12 @@ async def _summarize_named_document(
         candidates = [item for item in candidates if item["document_id"] in private]
     else:
         candidates = [*candidates, *await asyncio.to_thread(library.report_ids, title_query)]
+    # Newest private upload first among equals, then a fixed order, so a numbered list stays stable.
+    recent = {item["document_id"]: (index, item) for index, item in enumerate(
+        sorted(own, key=lambda item: item.get("uploaded_at", ""), reverse=True))}
+    candidates = [{**item, "uploaded": recent[item["document_id"]][1].get("uploaded", "")}
+                  if item["document_id"] in recent else item for item in candidates]
+    candidates.sort(key=lambda item: (recent.get(item["document_id"], (len(recent),))[0], str(item["document_id"])))
     ranked = sorted(
         (
             (
@@ -1047,9 +1141,9 @@ async def _summarize_named_document(
         need = max(1, round(0.6 * len(terms[:8]))) if own_only else max(2, len(terms[:8]))
         about = [item for item in ready if item["hits"] >= need]
         ranked = [(item["hits"] / len(terms[:8]), item) for item in about if item["hits"] == about[0]["hits"]]
-    if not ranked and own_only:
+    if not ranked and own_only and not chosen:
         return _own_files_reply(own, language, model)
-    if not ranked:
+    if not ranked and not chosen:
         return {
             "answer": (
                 f"لم أجد «{title_query}» في مكتبة التقارير ولا في ملفاتك. أنا متخصص في التقارير والإحصاءات، "
@@ -1062,16 +1156,22 @@ async def _summarize_named_document(
             "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
         }
 
-    best_score, document = ranked[0]
-    if len(ranked) > 1 and ranked[1][0] >= best_score - 0.05:
-        choices = "، ".join(item.get("document_title", "") for _, item in ranked[:3])
-        return {
-            "answer": (
-                f"وجدت أكثر من تقرير مطابق: {choices}. أيّ تقرير تود تلخيصه؟"
-                if language == "ar" else f"I found several matching reports: {choices}. Which one should I summarize?"
-            ),
-            "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
-        }
+    if ranked:
+        best_score = ranked[0][0]
+        tied = [item for score, item in ranked if score >= best_score - 0.05][:_MAX_CHOICES]
+        if len(tied) > 1:
+            tied = await _drop_identical_uploads(tied, set(recent), user_id)
+        chosen = _pick(tied, choice, language) or (tied[0] if len(tied) == 1 else chosen)
+        if not chosen:
+            heading = "وجدت أكثر من ملف مطابق:" if language == "ar" else "I found several matching files:"
+            listed = [f"{index}. {label}" for index, label in enumerate(_choice_labels(tied, language), 1)]
+            return {
+                "answer": "\n".join([heading, *listed, _CHOICE_PROMPT["ar" if language == "ar" else "en"]]),
+                "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
+            }
+    else:
+        best_score = 1.0
+    document = chosen
 
     if library.is_report(document["document_id"]):
         chunks = await asyncio.to_thread(library.full_report, document["document_id"])
@@ -1092,14 +1192,15 @@ async def _summarize_named_document(
 def _own_files_reply(own: list[dict], language: str, model: str | None) -> dict[str, Any]:
     """Say what is available among the caller's uploads, including files not ready yet."""
     ar = language == "ar"
-    ready = [item["document_title"] for item in own if item["status"] == "indexed"]
+    ready = [item for item in own if item["status"] == "indexed"][:_MAX_CHOICES]
     waiting = [item["document_name"] for item in own if item["status"] in {"pending", "processing"}]
     failed = [item["document_name"] for item in own if item["status"] == "failed"]
     lines = []
     if ready:
         lines.append(("لم أحدّد الملف المطلوب. ملفاتك الجاهزة:" if ar
                       else "I could not tell which file you mean. Your ready files:"))
-        lines.extend(f"• {title}" for title in ready[:8])
+        lines.extend(f"{index}. {label}" for index, label in enumerate(_choice_labels(ready, language), 1))
+        lines.append(_CHOICE_PROMPT["ar" if ar else "en"])
     if waiting:
         lines.append(("ملفات ما زالت قيد المعالجة: " if ar else "Still being processed: ") + "، ".join(waiting[:5]))
     if failed:
@@ -1281,6 +1382,11 @@ async def rag_query(
             "language": "en",
         }
 
+    # A reply such as "الأولى" or "2" to our numbered list continues the original summary request.
+    choice = None if report_id else _summary_choice(query, history)
+    if choice:
+        query = choice[0]
+
     # Step 1: Detect language
     if lang == "auto":
         try:
@@ -1435,6 +1541,7 @@ async def rag_query(
             model=model,
             user_id=user_id,
             language=language,
+            choice=choice[1:] if choice else None,
         )
 
     # A specialized extractor can contribute a verified answer or defer to search.

@@ -113,7 +113,7 @@ async def find_own_documents(user_id: str | None, terms: list[str]) -> list[dict
     ) or "0"
     sql = sa.text(f"""
         SELECT docs.id, docs.original_filename AS document_name, docs.status::text AS status,
-               docs.language, ({hits}) AS hits,
+               docs.language, docs.created_at, ({hits}) AS hits,
                MAX(CASE WHEN chunks.chunk_index = 0 THEN chunks.text END) AS title_text
         FROM documents AS docs LEFT JOIN document_chunks AS chunks ON chunks.document_id = docs.id
         WHERE docs.user_id = :user_id AND docs.is_shared IS NOT TRUE
@@ -126,6 +126,8 @@ async def find_own_documents(user_id: str | None, terms: list[str]) -> list[dict
         rows = (await session.execute(sql, params)).all()
     return [{"document_id": row.id, "document_name": row.document_name, "status": str(row.status).lower(),
              "document_title": _title_from_text(row.title_text) or row.document_name,
+             "uploaded_at": row.created_at.isoformat() if row.created_at else "",
+             "uploaded": row.created_at.strftime("%Y-%m-%d") if row.created_at else "",
              "language": row.language or "", "hits": int(row.hits)} for row in rows]
 
 

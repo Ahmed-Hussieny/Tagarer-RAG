@@ -65,3 +65,61 @@ async def test_my_files_never_falls_back_to_the_shared_library():
 async def test_off_topic_request_explains_what_the_assistant_does():
     answer, used = await _ask("تعرف تلخصلي قصه سيدنا يوسف؟", [_own("budget.pdf", 1)])
     assert used is None and "متخصص في التقارير" in answer
+
+
+def _upload(key, name="story.pdf", title="قصة يوسف", when="2026-12-30"):
+    return {**_own(title, 3, key=key), "document_name": name, "uploaded": when, "uploaded_at": f"{when}T{key}"}
+
+
+async def _chat(turns, own, texts):
+    """Run a whole conversation through rag_query, feeding each reply back as history."""
+    history, used = [], []
+
+    async def chunks(key, user_id):
+        used.append(key)
+        return [{"text": texts[key]}]
+
+    async def summary(_query, _chunks, document, *_rest):
+        return {"answer": f"SUMMARY {document['document_id']}"}
+
+    with patch.object(rag, "find_own_documents", AsyncMock(return_value=own)), \
+            patch.object(rag, "find_documents_by_title", AsyncMock(return_value=[dict(item) for item in own])), \
+            patch.object(rag.library, "report_ids", lambda _title: []), \
+            patch.object(rag.library, "is_report", lambda _key: False), \
+            patch.object(rag, "get_document_chunks", chunks), patch.object(rag, "_summary_result", summary):
+        for turn in turns:
+            answer = (await rag.rag_query(turn, user_id="user", history=list(history)))["answer"]
+            history += [{"role": "user", "content": turn}, {"role": "assistant", "content": answer}]
+    return [message["content"] for message in history if message["role"] == "assistant"]
+
+
+async def test_identical_uploads_are_summarized_without_asking():
+    answers = await _chat(["لخصلي قصه سيدنا يوسف من ملفاتي؟"], [_upload("a"), _upload("b")],
+                          {"a": "نفس  النص", "b": "نفس النص"})
+    assert answers == ["SUMMARY b"]
+
+
+@pytest.mark.parametrize("reply, expected", [
+    ("اول واحده", "b"), ("الأولى", "b"), ("1", "b"), ("١", "b"), ("لخص الأول", "b"),
+    ("التاني", "a"), ("تاني واحد", "a"),
+    ("رقم ٢", "a"), ("الثانية", "a"), ("الأخير", "a"), ("the second one", "a"), ("old.pdf", "a"),
+])
+async def test_reply_to_the_numbered_list_selects_that_file(reply, expected):
+    own = [_upload("a", "old.pdf"), _upload("b", "new.pdf")]
+    first, second = await _chat(["لخصلي قصه سيدنا يوسف من ملفاتي؟", reply], own, {"a": "نص", "b": "نص آخر"})
+    assert "1. قصة يوسف (new.pdf" in first and "2. قصة يوسف (old.pdf" in first
+    assert second == f"SUMMARY {expected}"
+
+
+async def test_choosing_from_the_list_of_all_my_files():
+    own = [_upload("a", title="الميزانية"), _upload("b", title="العقود")]
+    first, second = await _chat(["لخص لي ملفي", "2"], own, {"a": "نص", "b": "نص آخر"})
+    assert "2. العقود" in first and second == "SUMMARY b"
+
+
+def test_a_new_question_or_unknown_number_is_not_a_selection():
+    history = [{"role": "user", "content": "لخص قصة يوسف"},
+               {"role": "assistant", "content": f"وجدت:\n1. أ\n2. ب\n{rag._CHOICE_PROMPT['ar']}"}]
+    assert rag._summary_choice("كم عدد السكان في 2022؟", history) is None
+    assert rag._summary_choice("5", history) is None
+    assert rag._summary_choice("1", [{"role": "assistant", "content": "1. عنوان"}]) is None
