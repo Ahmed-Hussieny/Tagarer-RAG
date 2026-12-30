@@ -465,11 +465,19 @@ def scope_gap(question: str, result: dict) -> list[str]:
 # ---------------------------------------------------------------- context
 
 def merge(pages: list[dict], others: list[dict], limit: int) -> list[dict]:
-    """Two index pages, then alternate with other lanes so private uploads keep their place."""
+    """Two index pages, then alternate with other lanes so private uploads keep their place.
+
+    Older copies of the published reports search the same library as the index: three of them, one per two pages.
+    On 68 live questions, alternating them one by one had pushed out the needed page more often than it added one.
+    """
+    copies = [row for row in others if row.get("copy_of")][:3]
+    others = [row for row in others if not row.get("copy_of")]
     order, rest = list(pages[:2]), pages[2:]
-    for index in range(max(len(rest), len(others))):
-        order.extend(others[index:index + 1])
-        order.extend(rest[index:index + 1])
+    while rest or others or copies:
+        order.extend(others[:1])
+        order.extend(copies[:1])
+        order.extend(rest[:1 if others else 2])
+        rest, others, copies = rest[1 if others else 2:], others[1:], copies[1:]
     unique, seen = [], set()
     for row in order:
         key = (row["document_id"], row.get("source_page") or ("chunk", row["chunk_index"]))

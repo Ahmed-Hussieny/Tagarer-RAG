@@ -120,3 +120,13 @@ def test_attached_prepositions_do_not_become_search_terms():
         return [phrase[0] for unit in page_index.Query(question).units for phrase in unit]
     assert "بعام" not in words("كم بلغت الأصول المدارة بنهاية 2022 مقارنة بعام 2021؟") and "وما" not in words("كم العدد وما الترتيب؟")
     assert "deficit" in words("فائض 2018 مقارنة بعجز 2017") and "بنك" in words("كم فرع لدى بنك الرياض؟")
+
+
+def test_copies_of_reports_do_not_crowd_out_pages_but_private_files_keep_their_place():
+    pages = [dict(document_id="lib", source_page=n, chunk_index=n) for n in range(1, 11)]
+    copies = [dict(document_id="lib", source_page=n, chunk_index=n, copy_of="x") for n in range(51, 60)]
+    private = [dict(document_id="mine", source_page=None, chunk_index=n) for n in range(4)]
+    assert [row["source_page"] for row in page_index.merge(pages, copies, 10)] == [1, 2, 51, 3, 4, 52, 5, 6, 53, 7]
+    mixed = page_index.merge(pages, [*copies, *private], 10)
+    assert [row["document_id"] for row in mixed].count("mine") == 3 and mixed[2]["document_id"] == "mine"
+    assert page_index.merge([], private, 10) == private
