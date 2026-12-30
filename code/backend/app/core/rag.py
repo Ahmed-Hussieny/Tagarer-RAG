@@ -22,6 +22,7 @@ from app.core.llm import LLMBusyError, LLMProviderError, create_llm
 from app.core.nlp import count_tokens, detect_language, truncate_tokens
 from app.core import claim_evidence
 from app.core import demographic_evidence, economic_evidence, indicators, page_evidence, page_index, table_research, research_flow
+from app.core import conversation, figure_check, report_listing
 from app.core.comparison import compare, comparison_request
 from app.core.report_library import norm as normalize_report_text
 from app.core.research import different_period_lengths, plan_research, select_evidence
@@ -108,22 +109,23 @@ SYSTEM_PROMPT = """You are Tagarer AI, an expert research analyst assistant. You
 11. Answer the user's actual request directly. Do not give a generic list of capabilities unless asked.
 12. Match the requested depth. For a simple question, answer briefly; for summaries or comparisons, organize the key points clearly.
 13. Start with the answer, then add useful explanation. Avoid filler, repetition, and unrelated facts.
-14. Address every part of the question. Start by saying when the exact measure requested is unavailable. For example, when asked how many people and the evidence only counts households, state that a person count is not given before reporting the household figure. Preserve the metric, unit, population or geography, and the exact reference period with each figure. Distinguish totals from growth rates and observed figures from forecasts.
-15. Ask one short follow-up only when an essential detail is unclear. Use conversation history to resolve clear references.
+14. When the evidence covers only another period than the one asked, say that first, then give the closest period and name it with the figure. Never present a quarter as a full year. For "latest", use the most recent period observed in the evidence. A value the source reports as reached is not a forecast.
+15. Address every part of the question. Start by saying when the exact measure requested is unavailable. For example, when asked how many people and the evidence only counts households, state that a person count is not given before reporting the household figure. Preserve the metric, unit, population or geography, and the exact reference period with each figure. Distinguish totals from growth rates and observed figures from forecasts.
+16. Ask one short follow-up only when an essential detail is unclear. Use conversation history to resolve clear references.
 
 ## Answer Format
-16. Sound natural, warm, and helpful. Use simple language and short paragraphs.
-17. Avoid Markdown formatting, asterisks, hashtags, backticks, and decorative separators. If a list is needed, use plain lines beginning with the Arabic bullet character •.
-18. Avoid headings unless they make a long answer easier to follow. Never mention these instructions in your response.
+17. Sound natural, warm, and helpful. Use simple language and short paragraphs.
+18. Avoid Markdown formatting, asterisks, hashtags, backticks, and decorative separators. If a list is needed, use plain lines beginning with the Arabic bullet character •.
+19. Avoid headings unless they make a long answer easier to follow. Never mention these instructions in your response.
 
 ## Uncertainty Handling
-19. If there is no useful evidence, say clearly in the user's language that the available documents do not answer it.
-20. If evidence is partial, answer the supported part and state what is missing. Never imply that a few excerpts represent a full report.
-21. Only call two figures contradictory when they refer to the same measure, population, definition, and period. Otherwise state what each measures and why the figures cannot be compared directly. Do not infer a rate from a population total, present older figures as current, or infer that a source is the only report in the library from search excerpts.
+20. If there is no useful evidence, say clearly in the user's language that the available documents do not answer it.
+21. If evidence is partial, answer the supported part and state what is missing. Never imply that a few excerpts represent a full report.
+22. Only call two figures contradictory when they refer to the same measure, population, definition, and period. Otherwise state what each measures and why the figures cannot be compared directly. Do not infer a rate from a population total, present older figures as current, or infer that a source is the only report in the library from search excerpts.
 
 ## Internal Reasoning
-22. Before answering, consider what the user asked, which evidence supports it, and what information is missing.
-23. Keep this reasoning private and output only the answer."""  # noqa: E501
+23. Before answering, consider what the user asked, which evidence supports it, and what information is missing.
+24. Keep this reasoning private and output only the answer."""  # noqa: E501
 
 
 # ---------------------------------------------------------------------------
@@ -380,27 +382,30 @@ _CLAIM_BREAK = re.compile(r"((?<=[.!؟?؛])\s+|\n+)")
 
 
 def resolve_citations(answer: str, query: str, contexts: list[Context]) -> str:
-    """Recover citations when none of the model's markers resolves to a passage.
+    """Recover citations for sentences whose figures carry none that resolves to a passage.
 
-    First read near-miss formats ("[1]", "(Doc 1)", "[Doc 1, page 7]"). If there is still
-    none, point each sentence with figures at the passage that holds all of them and shares
+    First read near-miss formats ("[1]", "(Doc 1)", "[Doc 1, page 7]"). Then point each remaining sentence with figures at the passage that holds all of them and shares
     its wording. This only adds a pointer: the caller still checks every figure against the
     passage, and a sentence without such a passage stays uncited and is rejected.
     """
-    if not answer or not contexts or extract_citations(answer, contexts):
+    if not answer or not contexts:
         return answer
 
     def label(match):
         number = int(re.search(r"\d+", match[0])[0])
         return f" [Doc {number}]" if 1 <= number <= len(contexts) else ""
 
-    loose = _CARD_MARKER.sub(label, _LOOSE_CITATION.sub(label, answer))
-    if extract_citations(loose, contexts):
-        return loose
+    if extract_citations(answer, contexts):
+        loose = answer
+    else:
+        loose = _CARD_MARKER.sub(label, _LOOSE_CITATION.sub(label, answer))
+    loose = re.sub(rf"([.!؟?])[ \t]+({_CITATION_GROUP.pattern})", r" \2\1", loose, flags=re.IGNORECASE)
     asked = _figures(query)
     passages = [(_figures(ctx.text), set(page_index.tokens(f"{ctx.document_title} {ctx.text}"))) for ctx in contexts]
     parts = _CLAIM_BREAK.split(loose)
     for index in range(0, len(parts), 2):
+        if extract_citations(parts[index], contexts):
+            continue
         new = _figures(parts[index]) - asked
         words = {word for word in page_index.tokens(parts[index])
                  if len(word) > 2 and not word[0].isdigit()} - page_index.FILLER
@@ -564,13 +569,14 @@ def _figures(text: str) -> set[str]:
 
 def _guard_figures(
     answer: str, query: str, citations: list[dict], language: str, *, use_excerpt: bool = False,
+    verified: bool = False,
 ) -> str:
     """Replace unsupported numerical claims with excerpts from the cited evidence."""
     supported = _figures(query)
     for source in citations:
         supported.update(_figures(source["evidence_text"]))
         supported.update(_figures(source["document_title"] or ""))
-    if not use_excerpt and _figures(answer) <= supported:
+    if not use_excerpt and (verified or _figures(answer) <= supported):
         return answer
 
     excerpts = list(dict.fromkeys(source["snippet"] for source in citations if source["snippet"]))[:4]
@@ -598,44 +604,98 @@ def _percent_figures(text: str) -> set[str]:
     return {value for match in _PERCENT_CLAIM.finditer(text) for value in _figures(match[1])}
 
 
-def _has_unsupported_numeric_claim(answer: str, query: str, contexts: list[Context]) -> bool:
-    """Check figures against the passages cited with that claim, not the full answer."""
+_NO_EVIDENCE = re.compile(
+    r"لم (?:أجد|يتوفر|تتوفر|يرد|ترد|يذكر|تذكر|أتمكن)|غير (?:متاح|متوفر|مذكور)|لا (?:أجد|تتوفر|يتوفر|توجد|يوجد|تتضمن|يتضمن|تذكر|يذكر)|"
+    r"couldn.t (?:find|verify)|not (?:available|stated|given|reported)|no (?:data|figure|evidence)",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class _Claim:
+    text: str
+    supported: bool
+    figures: bool
+    cited: bool
+
+
+def _check_claims(answer: str, query: str, contexts: list[Context]) -> list[_Claim]:
+    """Check each sentence's figures against the passages cited with that sentence."""
     # Keep citations placed just after end punctuation attached to the claim.
     marker = _CITATION_GROUP.pattern
     attached = re.sub(rf"([.!؟?])\s+({marker})", r" \2\1", answer, flags=re.IGNORECASE)
     requested_years = {year for year in _figures(query) if re.fullmatch(r"(?:19|20)\d{2}", year)}
-    context_text = {(ctx.document_id, ctx.chunk_index): ctx.text for ctx in contexts}
+    by_key = {(ctx.document_id, ctx.chunk_index): ctx for ctx in contexts}
+    proven: list[str] = []  # figures this answer has already tied to a passage
+
     def signed_figures(value: str) -> set[tuple[str, str]]:
         value = value.translate(_NUMBER_TRANSLATION).replace("−", "-")
         return {(sign, next(iter(_figures(figure))))
                 for sign, figure in re.findall(r"(?<![\d-])([+-])\s*(\d+(?:[.,]\d+)?)", value)}
 
+    def title_years(ctx: Context) -> set[str]:
+        """A title's year dates the figures only when the passage itself names no other year."""
+        years = {year for year in _figures(ctx.text) if re.fullmatch(r"(?:19|20)\d{2}", year)}
+        return set() if years else {year for year in _figures(ctx.document_title or "")
+                                    if re.fullmatch(r"(?:19|20)\d{2}", year)}
+
+    def supported(part: str, claim: str, figures: set[str], citations: list[Citation]) -> bool:
+        percents = _percent_figures(claim)
+        if not citations:
+            # A sentence that only repeats the asked year states no figure of its own. Otherwise it
+            # must restate, or follow by arithmetic from, figures already cited in this answer.
+            if figures <= requested_years:
+                return True
+            missing = figures - set(proven) - requested_years
+            return not signed_figures(claim) and missing <= figure_check.derived(claim, missing, percents, proven)
+        printed, signed, printed_percents, passages = set(), set(), set(), []
+        for citation in citations:
+            ctx = by_key[(citation.document_id, citation.chunk_index)]
+            passages.append(ctx.text)
+            printed |= _figures(ctx.text) | title_years(ctx) | figure_check.spelled(ctx.text)
+            printed |= figure_check.rescaled(claim, ctx.text, _figures(ctx.text))
+            signed |= signed_figures(ctx.text)
+            printed_percents |= _percent_figures(ctx.text)
+        stated = [figure for figure in figures if figure in printed]
+        calculated = figure_check.derived(claim, (figures - printed) | (percents - printed_percents),
+                                          percents, [*proven, *stated])
+        if (figures - printed - calculated or signed_figures(claim) - signed
+                or percents - printed_percents - calculated or claim_evidence.conflicts(claim, passages)):
+            return False
+        proven.extend(stated)
+        return True
+
+    claims = []
     for part in re.split(r"(?<=[.!؟?؛])\s+|\n+", attached):
+        if not part.strip():
+            continue
         claim = _CITATION_GROUP.sub("", part)
         figures = _figures(claim)
-        if not figures:
-            continue
         citations = extract_citations(part, contexts)
-        if not citations and figures <= requested_years and re.search(
-            r"لم (?:أجد|يتوفر)|غير متاح|لا (?:أجد|تتوفر|توجد)|couldn.t (?:find|verify)|not available|no (?:data|figure|evidence)",
-            part, re.IGNORECASE,
-        ):
-            continue
-        supported = set()
-        signed = set()
-        percents = set()
-        passages = []
-        for citation in citations:
-            evidence = context_text[(citation.document_id, citation.chunk_index)]
-            passages.append(evidence)
-            supported.update(_figures(evidence))
-            signed.update(signed_figures(evidence))
-            percents.update(_percent_figures(evidence))
-        if figures - supported or signed_figures(claim) - signed or _percent_figures(claim) - percents:
-            return True
-        if claim_evidence.conflicts(claim, passages):
-            return True
-    return False
+        claims.append(_Claim(part, not figures or supported(part, claim, figures, citations),
+                             bool(figures - requested_years), bool(citations)))
+    return claims
+
+
+def _has_unsupported_numeric_claim(answer: str, query: str, contexts: list[Context]) -> bool:
+    return not all(claim.supported for claim in _check_claims(answer, query, contexts))
+
+
+def _keep_supported_claims(answer: str, query: str, contexts: list[Context], language: str) -> str | None:
+    """Drop only the unsupported sentences. None when no cited figure survives."""
+    claims = _check_claims(answer, query, contexts)
+    if not any(claim.supported and claim.cited and claim.figures for claim in claims):
+        return None
+    kept = []
+    for index, claim in enumerate(claims):
+        heading = claim.text.rstrip().endswith((":", "：")) and any(
+            later.supported and later.cited for later in claims[index + 1:index + 2])
+        if claim.supported and (claim.cited or claim.figures or heading or _NO_EVIDENCE.search(claim.text)):
+            kept.append(claim.text)
+    # The sentence that a leading "therefore" refers to may be the one removed.
+    kept[0] = re.sub(r"^\s*(?:لذا|لذلك|وبالتالي|بالتالي|إذن|ومن ثم|وعليه|Therefore|Thus|Hence|So)\s*[،,]?\s*", "", kept[0])
+    note = ("لم أتمكن من توثيق بقية التفاصيل." if language == "ar" else "I could not verify the remaining details.")
+    return "\n\n".join([*kept, note])
 
 
 # ---------------------------------------------------------------------------
@@ -669,6 +729,8 @@ SOURCE_FOLLOW_UP_RE = re.compile(
     r"(?:(?:(?:ايه|إيه|ما|ماذا|فين|أين|وين|ما هو|ما هي)\s+)?"
     r"(?:مصدر|مصادر|المصدر|المصادر)(?:\s+(?:التقرير|المعلومة|الرقم|الإجابة|البيانات|الكلام|ده|دي|هذا|هذه))*|"
     r"(?:من\s+)?(?:أي|اي)\s+تقرير(?:\s+(?:ده|هذا))?|"
+    r"(?:ما\s+(?:هو\s+)?|(?:ايه|إيه)\s+|اذكر\s+)(?:اسم|عنوان|رقم)\s+(?:التقرير|المصدر|الصفحة)(?:\s+و(?:اسم|عنوان|رقم)?\s*(?:التقرير|المصدر|الصفحة))*"
+    r"(?:\s+(?:التي|الذي|اللي)\s+(?:استندت|اعتمدت|رجعت)\s+(?:إليها|إليه|اليها|اليه|عليها|عليه|لها|له))?|"
     r"(?:يعني\s+)?(?:فقط\s+)?(?:ورد|مذكور|موجود)\s+في\s+تقرير\s+واحد(?:\s+(?:بس|فقط))?|"
     r"(?:ما|هل) (?:ورد|ذكر) (?:ذلك|هذا) في (?:أكثر|اكثر) من تقرير|"
     r"what(?:'s| is| are) (?:the|your) sources?(?: (?:for this|of this|for that))?|"
@@ -868,6 +930,23 @@ def _contextual_search_query(query: str, history: list[dict[str, str]] | None) -
     return " ".join(parts)[-900:] or query
 
 
+async def _previous_passages(history: list[dict] | None, user_id: str | None) -> list[dict]:
+    """Reload the passages cited earlier in the conversation, under the caller's current access."""
+    rows = []
+    for source in conversation.previous_sources(history):
+        ident, part = source.get("document_id"), source.get("chunk_index")
+        try:
+            if library.is_report(ident):
+                document = await asyncio.to_thread(library.full_report, ident)
+            else:
+                document = await get_document_chunks(ident, user_id=user_id)
+        except Exception as exc:
+            logger.warning("Earlier source could not be reloaded: %s", type(exc).__name__)
+            continue
+        rows.extend(row for row in document if row["chunk_index"] == part)
+    return rows
+
+
 def is_source_followup(query: str) -> bool:
     return bool(SOURCE_FOLLOW_UP_RE.fullmatch(query.strip(" ؟?!.،\n\t")))
 
@@ -877,7 +956,9 @@ def _source_followup(sources: list[dict], language: str) -> dict:
     for source in sources:
         title = source.get("document_title") or source.get("document_name")
         if title:
-            by_document.setdefault(source["document_id"], title)
+            by_document.setdefault(source["document_id"], (title, []))
+            if source.get("page"):
+                by_document[source["document_id"]][1].append(source["page"])
     if not by_document:
         answer = (
             "لا توجد إحالة موثّقة للرد السابق. أعد طرح السؤال لأبحث عن مصدر يدعم الإجابة."
@@ -892,7 +973,10 @@ def _source_followup(sources: list[dict], language: str) -> dict:
             (f"Reports cited in the previous answer: {len(by_document)}.",
              "Other reports may cover the same topic.")
         )
-        answer = heading + "\n" + "\n".join(f"• {title}" for title in by_document.values()) + "\n\n" + note
+        page_label = "ص." if language == "ar" else "p."
+        lines = [f"• {title}" + (f" — {page_label} " + ", ".join(map(str, sorted(set(pages)))) if pages else "")
+                 for title, pages in by_document.values()]
+        answer = heading + "\n" + "\n".join(lines) + "\n\n" + note
     return {"answer": answer, "sources": sources, "all_contexts": sources, "language": language, "usage": {}}
 
 
@@ -1387,6 +1471,14 @@ async def rag_query(
     if choice:
         query = choice[0]
 
+    # An elliptical turn is searched together with the question that opened its topic.
+    asked = query
+    continued = None
+    if not (choice or report_id or is_source_followup(query) or SUMMARY_INTENT_RE.search(query)):
+        continued = conversation.resolve(query, history)
+        if continued:
+            query = continued.text
+
     # Step 1: Detect language
     if lang == "auto":
         try:
@@ -1523,6 +1615,15 @@ async def rag_query(
         research_flow.event("route", intent="document_discovery")
         return await _discover_reports(discovery[1], user_id, language)
 
+    if user_id and not report_id and library.DEFAULT.is_file() and not SUMMARY_INTENT_RE.search(query):
+        try:
+            listing = await asyncio.to_thread(report_listing.answer, query, language)
+        except sqlite3.DatabaseError:
+            listing = None
+        if listing:
+            research_flow.event("route", intent="latest_reports")
+            return listing
+
     # Full-document requests need an explicit title lookup and every ordered
     # chunk; semantic top-k search is designed for factual questions instead.
     study_request = research_flow.is_study(query)
@@ -1550,6 +1651,9 @@ async def rag_query(
     # A specialized extractor can contribute a verified answer or defer to search.
     deferred = None
     demographic = None
+    on_previous_result = bool(continued and continued.uses_previous_result)
+    if continued:
+        research_flow.event("followup", search=query, previous_result=on_previous_result)
 
     def accept(candidate, lane):
         nonlocal deferred
@@ -1572,7 +1676,7 @@ async def rag_query(
         return False
 
     search_query = _contextual_search_query(query, history)
-    if user_id and library.DEFAULT.is_file():
+    if user_id and library.DEFAULT.is_file() and not on_previous_result:
         try:
             demographic = await asyncio.to_thread(demographic_evidence.answer, query, language, report_id)
             if accept(demographic, "demographics"):
@@ -1596,7 +1700,7 @@ async def rag_query(
             # The general lane below retains the original question and scope.
             if demographic is None:
                 if language == "ar" and history:
-                    followup = await asyncio.to_thread(economic_evidence.housing_followup, query, history, report_id)
+                    followup = await asyncio.to_thread(economic_evidence.housing_followup, asked, history, report_id)
                     if accept(followup, "housing_followup"):
                         research_flow.event("route", intent="grounded_housing_followup")
                         return followup
@@ -1606,7 +1710,7 @@ async def rag_query(
         except (sqlite3.DatabaseError, FileNotFoundError):
             research_flow.event("retrieval_degraded", lane="structured_txt", reason="index_unavailable")
 
-    matched_comparison = bool(user_id and not report_id and library.DEFAULT.exists() and comparison_request(query))
+    matched_comparison = bool(user_id and not report_id and not on_previous_result and library.DEFAULT.exists() and comparison_request(query))
     if matched_comparison:
         research_flow.event("route", intent="matched_period_comparison")
         try:
@@ -1615,7 +1719,7 @@ async def rag_query(
                 return comparison
         except (sqlite3.DatabaseError, FileNotFoundError):
             research_flow.event("retrieval_degraded", lane="comparison", reason="index_unavailable")
-    if user_id and library.DEFAULT.is_file() and table_research.table_request(query) and not table_research.population_query(query):
+    if user_id and library.DEFAULT.is_file() and not on_previous_result and table_research.table_request(query) and not table_research.population_query(query):
         try:
             answer_from_table = await asyncio.to_thread(table_research.columns, query, language, report_id)
             if accept(answer_from_table, "table"):
@@ -1623,7 +1727,7 @@ async def rag_query(
                 return answer_from_table
         except (sqlite3.DatabaseError, FileNotFoundError):
             research_flow.event("retrieval_degraded", lane="table", reason="index_unavailable")
-    if user_id and deferred is None and not research_flow.needs_synthesis(query) and (study := indicators.plan(query)):
+    if user_id and deferred is None and not on_previous_result and not research_flow.needs_synthesis(query) and (study := indicators.plan(query)):
         research_flow.event("route", intent="structured_indicator")
         try:
             verified = await indicators.investigate(study, language, user_id, report_id)
@@ -1829,6 +1933,17 @@ async def rag_query(
             " Never substitute the aggregate population, a different statistical period or a projection."
         )
 
+    if on_previous_result:
+        earlier = await _previous_passages(history, user_id)
+        research_flow.event("retrieved", lane="previous_answer", passages=[research_flow.identify(row) for row in earlier])
+        known = {(row["document_id"], row["chunk_index"]) for row in earlier}
+        results = [*earlier, *(row for row in results if (row["document_id"], row["chunk_index"]) not in known)][:max(top_k, 8)]
+        research_checks += (
+            " The question continues the conversation: apply it to the figures already given, using the passages below."
+            " When a calculation is requested, state both inputs with their markers, then the result."
+            " When a table is requested, give one line per figure: item, value, period, marker."
+        )
+
     # Preserve multiple relevant pages without raising the overall context budget.
     budget = 6000 if top_k >= 12 or len(facets) > 1 else DEFAULT_MAX_CONTEXT_TOKENS
     if indexed_pages:
@@ -1863,7 +1978,7 @@ async def rag_query(
                         "page": ctx.source_page} for ctx in contexts])
     # Step 4-5: Generate answer
     response = await generate_answer(
-        query=query,
+        query=f"{asked}\n\n(The conversation topic: {query})" if continued else query,
         context=context_string,
         model=model,
         history=history,
@@ -1875,21 +1990,19 @@ async def rag_query(
     research_flow.event("generated", answer=raw_answer[:600], usage=response.get("usage", {}))
     raw_answer = resolve_citations(raw_answer, query, contexts)
 
-    # Keep cited, verified parts of a multi-part response.
-    if analysis_request and _has_unsupported_numeric_claim(raw_answer, query, contexts):
-        adjusted = re.sub(rf"([.!؟?])\s+({_CITATION_GROUP.pattern})", r" \2\1", raw_answer, flags=re.IGNORECASE)
-        claims = re.split(r"(?<=[.!؟?؛])\s+|\n+", adjusted)
-        proven = [part for part in claims if extract_citations(part, contexts)
-                  and not _has_unsupported_numeric_claim(part, query, contexts)]
-        if proven:
-            note = ("لم أتمكن من توثيق بقية التفاصيل." if language == "ar"
-                    else "I could not verify the remaining details.")
-            raw_answer = "\n\n".join([*proven, note])
+    # Keep the verified sentences instead of rejecting a whole answer for one of them.
+    if _has_unsupported_numeric_claim(raw_answer, query, contexts):
+        partial = _keep_supported_claims(raw_answer, query, contexts, language)
+        research_flow.event("claims", rejected=[claim.text[:160] for claim in _check_claims(raw_answer, query, contexts)
+                                                if not claim.supported][:6])
+        if partial:
+            raw_answer = partial
             research_flow.event("validation", decision="partial", reason="unsupported_numeric_claim")
     # Step 6: Extract citations
     citations = extract_citations(raw_answer, contexts)
     answer = format_answer_for_display(raw_answer)
-    use_excerpt = _has_unsupported_numeric_claim(raw_answer, query, contexts)
+    verified = not _has_unsupported_numeric_claim(raw_answer, query, contexts)
+    use_excerpt = not verified
     if deferred is not None and not citations:
         research_flow.event("abstained", reason="retry_has_no_citations")
         return {**deferred, "usage": response.get("usage", {})}
@@ -1939,7 +2052,7 @@ async def rag_query(
     if analysis_request and not citations:
         use_excerpt = True
         research_flow.event("abstained", reason="no_verified_inline_citations")
-    if use_excerpt and research_flow.arithmetic_request(query):
+    if use_excerpt and research_flow.arithmetic_request(asked):
         research_flow.event("abstained", reason="calculation_not_verified")
         return {
             "answer": ("لم أتمكن من توثيق سلسلة متجانسة للفترة المطلوبة وإثبات الحساب من المصادر المتاحة."
@@ -1950,7 +2063,8 @@ async def rag_query(
         research_flow.event("validation", decision="excerpt_or_abstain",
                             reason="unsupported_or_unaligned_claim" if use_excerpt else "no_citations",
                             citations=len(citations))
-    answer = _guard_figures(answer, query, sources_list, language, use_excerpt=use_excerpt)
+    answer = _guard_figures(answer, query, sources_list, language, use_excerpt=use_excerpt,
+                            verified=verified and bool(citations))
     if not use_excerpt and sources_list and _figures(answer) and answer == format_answer_for_display(raw_answer):
         # Number visible source cards in citation order, never by raw retrieval rank.
         indices = {(source["document_id"], source["chunk_index"]): n

@@ -81,7 +81,7 @@ def tokens(text: str) -> list[str]:
 
 # Bilingual statistical vocabulary. It widens nomination only; it holds no values.
 _GLOSSARY = tuple(tuple(group.split("|")) for group in """
-gdp|gross domestic product|الناتج المحلي الاجمالي
+gdp|gross domestic product|الناتج المحلي الاجمالي|اجمالي الناتج المحلي|الناتج المحلي
 inflation|التضخم
 consumer price|اسعار المستهلك|تكاليف المعيشة
 unemployment|البطالة
@@ -98,6 +98,11 @@ housing|dwellings|المساكن|الاسكان|الوحدات السكنية
 real estate|العقار|العقاري
 health|الصحة|الصحية
 hospital|hospitals|المستشفيات
+doctors|physicians|الاطباء
+nurses|nursing|الممرضين|التمريض
+higher education|التعليم العالي|التعليم الجامعي
+ownership|تملك|تمليك
+mortgage|mortgages|التمويل العقاري|الرهن العقاري
 education|التعليم
 students|pupils|الطلاب
 teachers|المعلمين
@@ -144,8 +149,8 @@ share|percentage|نسبة|حصة
 forecast|projected|expected|المتوقع|توقعات
 target|المستهدف
 actual|الفعلي
-constant prices|real|الاسعار الثابتة|الحقيقي
-current prices|nominal|الاسعار الجارية
+constant prices|real|الاسعار الثابتة|الحقيقي|الحقيقية
+current prices|nominal|الاسعار الجارية|المحلي الاسمي|الاجمالي الاسمي|القيمة الاسمية
 quarter|الربع
 first|الاول
 second|الثاني
@@ -166,7 +171,8 @@ region|regions|المنطقة|المناطق
 """.strip().splitlines())
 FILLER = frozenset(stem(word) for word in norm("""
 كم ما ماذا هو هي هل من في على الى عن مع بين و او ان كان كانت بلغ بلغت يبلغ تبلغ وصل وصلت حسب وفق وفقا لدى خلال عام سنة لعام
-مقارنة مقابل نهاية بداية بنهاية ببداية قيمة عدد التي الذي هذا هذه ذلك بعد قبل احدث اخر الاحصائيات تقرير التقرير تقارير صادر عنه فيه لديك مرحبا كيف اين متى قارن اذكر احسب
+مقارنة مقابل نهاية بداية بنهاية ببداية قيمة عدد التي الذي هذا هذه ذلك بعد قبل احدث اخر الاحصائيات تقرير التقرير تقارير صادر عنه فيه لديك مرحبا كيف اين متى قارن اذكر احسب اكثر اقل اعلى ادنى اكبر حيث ترتيب ابرز
+ثلاث ثلاثة اربع اربعة خمس خمسة عشر عشرة most least highest lowest largest top
 what was were is are the a an of in on at for to and or by from with how many much which did does do that this their its
 according latest report reports find give me tell number value between during as
 """).split())

@@ -46,8 +46,9 @@ DETAIL_REQUEST_RE = re.compile(
 
 
 async def _visible_previous_sources(history, user_id, selected, db):
-    prior = next((message for message in reversed(history)
-                  if message.get("role") == "assistant" and message.get("response_kind") != "social"), {})
+    # An answer without sources ("not found") cites nothing: name those of the last answer that did.
+    prior = next((message for message in reversed(history) if message.get("role") == "assistant"
+                  and message.get("response_kind") != "social" and message.get("sources")), {})
     sources = [source for source in prior.get("sources", []) if not selected or source["document_id"] == selected]
     ids = {source["document_id"] for source in sources}
     library_ids = {ident for ident in ids if library.is_report(ident)}
