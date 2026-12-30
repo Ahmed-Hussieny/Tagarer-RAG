@@ -1,5 +1,5 @@
 """Faults found by the first live run: right answers the checks refused, and a wrong one they let through."""
-from app.core import figure_check, library_store, rag, source_conflicts
+from app.core import figure_check, library_store, page_index, rag, source_conflicts
 from app.core.rag import Context
 from tests.test_page_index import index, publish  # noqa: F401
 
@@ -72,7 +72,7 @@ def test_copy_of_a_published_report_gets_its_page(index):  # noqa: F811
     ident = publish("a.txt", "تقرير الطاقة", [(1, "مقدمة عامة عن التقرير"), (2, f"بلغ الإنتاج 490 مليار متر مكعب {words}")])
     copy = dict(document_id="native", chunk_index=7, document_title="تقرير الطاقة", text=f"490 مليار متر مكعب {words}", retrieval_score=0.6)
     row, = library_store.with_pages([copy])
-    assert (row["document_id"], row["source_page"], row["copy_of"]) == (ident, 2, "native") and "بلغ الإنتاج" in row["text"]
+    assert (row["document_id"], row["source_page"], row["copy_of"], row["text"]) == (ident, 2, "native", copy["text"])
     other = dict(copy, text=" ".join(f"نص{n}" for n in range(60)))
     private = dict(copy, document_title="ملف خاص")
     assert library_store.with_pages([other, private]) == [other, private]
@@ -91,3 +91,32 @@ def test_one_members_value_is_not_the_gcc_total():
 def test_grouped_amount_in_a_table_is_not_a_year():
     table = _ctx("Population 2018م No. البيان الجملة 2,022 2,579,236 الإجمالي إناث Females 14,172,704 21,624,412", "الكتاب الإحصائي لعام 2018م")
     assert _ok("بلغ عدد الإناث في عام 2018 21,624,412 نسمة [Doc 1].", "كم عدد الإناث في 2018؟", table) == [True]
+
+
+def test_copy_that_runs_over_a_page_break_keeps_both_pages(index):  # noqa: F811
+    first, second = (" ".join(f"{name}{n}" for n in range(70)) for name in ("أول", "ثان"))
+    publish("a.txt", "تقرير الطاقة", [(4, first), (5, second + " بنسبة سعودة بلغت 94.5 %")])
+    text = " ".join(first.split()[30:]) + "\n" + second + " بنسبة سعودة بلغت 94.5 %"
+    rows = library_store.with_pages([dict(document_id="native", chunk_index=7, document_title="تقرير الطاقة", text=text, retrieval_score=0.6)])
+    assert [row["source_page"] for row in rows] == [4, 5] and "94.5" in rows[1]["text"] and "94.5" not in rows[0]["text"]
+
+
+MORTGAGES = ("التمويل العقاري السكني الجديد للأفراد حجم التمويل الأراضي الشقق الفترة Period ( مليون ريال ) 2021 152,541 27,948 28,401 "
+             "2022 120,274 9,066 27,239 2023 77,739 4,161 20,245 Q1 2022 36,210 4,206 6,559")
+
+
+def test_figure_belongs_to_the_year_of_its_table_row():
+    page, question = _ctx(MORTGAGES, "النشرة الإحصائية لشهر مارس 2024م"), "ما حجم التمويل العقاري السكني الجديد للأفراد عام 2024؟"
+    assert _ok("في عام 2024 بلغ التمويل العقاري 77,739 مليون ريال [Doc 1].", question, page) == [False]
+    assert _ok("في عام 2023 بلغ التمويل العقاري 77,739 مليون ريال [Doc 1].", question, page) == [True]
+    repeated = "في عام 2024 بلغ التمويل العقاري 77,739 مليون ريال [Doc 1].\n\nوالإجمالي 77,739 مليون ريال [Doc 1]."
+    assert _ok(repeated, question, page) == [False, False]
+    columns = _ctx("البيان 2021 2022 2023 2024 الرياض 100 200 300 450 جدة 90 80 70 60", "تقرير")
+    assert _ok("بلغ العدد في الرياض عام 2024 نحو 450 [Doc 1].", "كم العدد عام 2024؟", columns) == [True]
+
+
+def test_attached_prepositions_do_not_become_search_terms():
+    def words(question):
+        return [phrase[0] for unit in page_index.Query(question).units for phrase in unit]
+    assert "بعام" not in words("كم بلغت الأصول المدارة بنهاية 2022 مقارنة بعام 2021؟") and "وما" not in words("كم العدد وما الترتيب؟")
+    assert "deficit" in words("فائض 2018 مقارنة بعجز 2017") and "بنك" in words("كم فرع لدى بنك الرياض؟")

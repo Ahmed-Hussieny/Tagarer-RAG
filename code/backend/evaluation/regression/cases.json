@@ -370,6 +370,10 @@
    {
     "tag": "wrong_status",
     "pattern": "متوقع[^.\\n]{0,40}91"
+   },
+   {
+    "tag": "wrong_period",
+    "pattern": "77,739(?![^.\\n]*2023)"
    }
   ],
   "verified_against": "extracted_text",
@@ -648,6 +652,10 @@
    {
     "tag": "wrong_unit",
     "pattern": "31[.,]4[^.\\n]{0,25}لكل (?:ألف|1,?000)(?!\\d)"
+   },
+   {
+    "tag": "unsupported_number",
+    "pattern": "7[.,]2 طبيب"
    }
   ],
   "verified_against": "extracted_text",

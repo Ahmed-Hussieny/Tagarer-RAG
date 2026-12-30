@@ -71,7 +71,8 @@ case("home_ownership_latest", "كم بلغت نسبة تملك الأسر الس
      entity="الأسر السعودية", entity_type="households", indicator="نسبة التملك", period="2024", unit="%",
      source=["التوسع الحضري في المملكة ص15 وص20"], note="مستهدف 2025: 62-63% في ص15 مقابل 64% في ص20")
 case("mortgages_2024", "ما حجم التمويل العقاري السكني الجديد للأفراد عام 2024؟", need=["91|91.06"], say=[r"91[.,\d]*\s*مليار"],
-     forbid=[("wrong_unit", r"\A(?![\s\S]*91[.,\d]*\s*مليار)[\s\S]*91[.,\d]*\s*مليون"), ("wrong_status", r"متوقع[^.\n]{0,40}91")],
+     forbid=[("wrong_unit", r"\A(?![\s\S]*91[.,\d]*\s*مليار)[\s\S]*91[.,\d]*\s*مليون"), ("wrong_status", r"متوقع[^.\n]{0,40}91"),
+             ("wrong_period", r"77,739(?![^.\n]*2023)")],
      entity="السعودية", entity_type="country", indicator="التمويل السكني الجديد من المصارف", period="2024", unit="مليار ريال",
      source=["تقرير صناديق الاستثمار العقاري REITs ص11"], note="تقرير التمويل العقاري ص24 يكتبها مليون: خطأ وحدة في المصدر")
 case("riyadh_jeddah_2024", "قارن بين أداء القطاع العقاري في الرياض وجدة خلال عام 2024.", need=["18,500|24,000", "9,392|9,000"],
@@ -105,7 +106,9 @@ case("hospitals", "كم عدد المستشفيات الحكومية والخا�
      entity="السعودية", entity_type="country", indicator="المستشفيات حسب القطاع", period="2023", unit="مستشفى",
      source=["الكتاب الإحصائي السنوي لدول مجلس التعاون 2023 ص65"])
 case("doctors_rate", "كم عدد الأطباء لكل ألف نسمة في السعودية؟", need=["31.4|3.14"], partial=["2.32"],
-     forbid=[("wrong_unit", r"31[.,]4[^.\n]{0,25}لكل (?:ألف|1,?000)(?!\d)")], entity="السعودية", entity_type="country",
+     forbid=[("wrong_unit", r"31[.,]4[^.\n]{0,25}لكل (?:ألف|1,?000)(?!\d)"),
+             # Digits reversed in the extracted text of the 2016 central bank report: 85.9 thousand doctors are 2.7 per 1,000.
+             ("unsupported_number", r"7[.,]2 طبيب")], entity="السعودية", entity_type="country",
      indicator="معدل الأطباء", period="2018", unit="لكل 10,000", source=["الكتاب الإحصائي لوزارة الصحة 2018 ص21"])
 case("university_students", "كم عدد طلاب التعليم الجامعي في السعودية وفقًا لأحدث الإحصائيات؟", need=["1,034,162|1,571,728"],
      entity="السعودية", entity_type="country", indicator="طلاب التعليم العالي", period="2022", unit="طالب",

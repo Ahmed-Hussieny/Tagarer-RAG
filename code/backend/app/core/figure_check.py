@@ -109,6 +109,39 @@ _ESTIMATE_COLUMN = re.compile(r"تقدير\w*\s+(?:ال)?ميزاني\w*(?:\s+(?
 _PLANNED = re.compile(r"تقدير|ميزاني|مقدر|مستهدف|متوقع|budget|estimat|forecast")
 
 
+_ROW_TOKEN = re.compile(r"\d[\d,٬٫.]*[%٪]?|[^\s|]+")
+
+
+def row_year(figure: str, claim: str, passages: list[tuple[str, str]], read) -> str:
+    """The year of the table row that prints the figure, when the answer dates it to another year.
+
+    Only tables whose rows start with their year ("2022 | 120,274 | ... 2023 | 77,739 | ...") are judged.
+    """
+    said = set(_YEAR_WORD.findall(claim))
+    found = ""
+    for text, _title in passages:
+        tokens = [match[0].rstrip(".,%٪") for match in _ROW_TOKEN.finditer(text)]
+        years = [bool(_YEAR.fullmatch(token)) for token in tokens]
+        numeric = [token[:1].isdigit() for token in tokens]
+        starts = [at for at, year in enumerate(years) if year and not (at and years[at - 1]) and at + 1 < len(tokens)
+                  and numeric[at + 1] and not years[at + 1]]
+        for at, token in enumerate(tokens):
+            if not numeric[at] or years[at] or figure not in read(token):
+                continue
+            begin = at
+            while begin and numeric[begin - 1]:
+                begin -= 1
+            head = [start for start in starts if begin <= start < at]
+            widths = {second - first for first, second in zip(starts, starts[1:])}
+            # A row is a year and two or more values: with one value, the year may as well follow it.
+            if not head or not years[begin] or len(starts) < 3 or (at - head[-1]) >= max(widths) or min(widths) < 3:
+                return ""
+            if not said or tokens[head[-1]] in said:
+                return ""
+            found = tokens[head[-1]]
+    return found
+
+
 def budgeted(figure: str, claim: str, passages: list[tuple[str, str]], read) -> bool:
     """True when a table "estimate | actual" prints the figure first in its row and the answer gives it as the outcome."""
     spot = next((match for match in re.finditer(r"\d[\d,٬٫.]*", claim) if figure in read(match[0].rstrip(".,"))), None)

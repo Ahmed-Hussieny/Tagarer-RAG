@@ -687,6 +687,7 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
     attached = re.sub(rf"([.!؟?])\s+({marker})", r" \2\1", answer, flags=re.IGNORECASE)
     requested_years = {year for year in _figures(query) if re.fullmatch(r"(?:19|20)\d{2}", year)}
     by_key = {(ctx.document_id, ctx.chunk_index): ctx for ctx in contexts}
+    misplaced: set[str] = set()  # figures already found under the wrong year or column in this answer
     proven: list[str] = []  # figures this answer has already tied to a passage
     # Years named by the passages this answer cites: an introductory line may repeat them.
     cited_years = {year for citation in extract_citations(attached, contexts)
@@ -712,6 +713,8 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
     def objection(part: str, claim: str, figures: set[str], citations: list[Citation]) -> str:
         """Why the figures of a sentence cannot stand, or an empty string."""
         percents = _percent_figures(claim)
+        if figures & misplaced and not any(_ANY_YEAR.fullmatch(figure) for figure in figures):
+            return f"it reuses {', '.join(sorted(figures & misplaced))}, which this answer gives for the wrong period"
         if not citations:
             # A sentence that only repeats the asked year states no figure of its own. Otherwise it
             # must restate, or follow by arithmetic from, figures already cited in this answer.
@@ -756,14 +759,20 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
         moved = [figure for figure in figures if not _ANY_YEAR.fullmatch(figure)
                  and figure_check.misdated(figure, claim, evidence, _printed_figures)]
         if moved:
+            misplaced.update(moved)
             return f"the cited passage gives {', '.join(sorted(moved))} for another year than the one named beside it"
         cited_documents = {citation.document_id for citation in citations}
         report = [(ctx.text, ctx.document_title or "") for ctx in contexts if ctx.document_id in cited_documents]
         partial = [figure for figure in values if figure_check.member_only(figure, claim, report, _printed_figures)]
         if partial:
             return f"the same report prints {', '.join(sorted(partial))} for one member country, not for the GCC as a whole"
+        rows = {figure: year for figure in values if (year := figure_check.row_year(figure, claim, evidence, _printed_figures))}
+        if rows:
+            misplaced.update(rows)
+            return "; ".join(f"the table prints {figure} in the row of {year}" for figure, year in sorted(rows.items()))
         planned = [figure for figure in values if figure_check.budgeted(figure, claim, evidence, _printed_figures)]
         if planned:
+            misplaced.update(planned)
             return (f"{', '.join(sorted(planned))} is in the budget-estimate column of the table; the actual value is the next figure"
                     " in that row")
         if any(figure_check.wrong_year(figure, years, evidence, _printed_figures) for figure in values):
@@ -2076,7 +2085,8 @@ async def rag_query(
             results = await search_txt(library.with_pages, results) or results
             native = [row for row in results if not library.is_report(row["document_id"]) or row.get("copy_of")]
             legacy = [row for row in results if library.is_report(row["document_id"]) and not row.get("copy_of")]
-            results = page_index.merge(page_rows, [*native, *legacy[:2]], max(top_k, 14) if analysis_request else top_k)
+            # More pages in the same token budget: each is cut to its relevant part.
+            results = page_index.merge(page_rows, [*native, *legacy[:2]], max(top_k, 14 if analysis_request else 10))
     if not indexed_pages and user_id and use_hybrid and page_evidence.enabled() and library.DEFAULT.is_file():
         try:
             detail = {}

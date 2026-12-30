@@ -19,7 +19,7 @@ def has(fact, text):
 
 def grade(case, answer):
     """Return (outcome, tags). Outcomes: correct, partial, incorrect, abstained_ok, false_abstention."""
-    text = answer.translate(_DIGITS)
+    text = re.sub(r"\[\d{1,2}\]", " ", answer.translate(_DIGITS))  # "[2]" is a source marker, not the figure 2
     # A visible warning describes a flaw that is still in the answer, so it never counts as correct.
     warned = bool(re.search(r"(?m)^تنبيه:", text))
     body = re.sub(r"(?m)^تنبيه:.*$", "", text)

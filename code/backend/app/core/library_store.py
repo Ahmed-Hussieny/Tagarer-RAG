@@ -267,45 +267,58 @@ def full_report(ident):
 
 
 def with_pages(rows):
-    """Give a copy of a published report, found by the other search lane, the report's own page.
+    """Give a copy of a published report, found by the other search lane, the report's own page numbers.
 
-    Rows that are not a word-for-word copy of a published page are returned unchanged.
+    A copy that runs over a page break becomes one row per page. Its wording is kept: that is what the search
+    matched. Rows that are not a word-for-word copy of published pages are returned unchanged.
     """
     if not DEFAULT.exists():
         return rows
-    output, chosen = [], {}
+    output, texts = [], {}
     with database() as db:
         for row in rows:
-            words = (row.get("text") or "").split()
-            if is_report(row["document_id"]) or row.get("source_page") or len(words) < 12:
+            spans = [match.span() for match in re.finditer(r"\S+", row.get("text") or "")]
+            title = norm(row.get("document_title") or "").strip()
+            if is_report(row["document_id"]) or row.get("source_page") or len(spans) < 12 or not title:
                 output.append(row)
                 continue
-            starts = {round(step * (len(words) - 8) / 7) for step in range(8)}
-            phrases = [" ".join(words[start:start + 8]) for start in sorted(starts)]
-            best = (0, None, None)
-            title = norm(row.get("document_title") or "").strip()
-            for doc in db.execute("SELECT * FROM docs WHERE published=1 AND ?<>'' AND instr(norm_title,?)=1 ORDER BY length(title) LIMIT 4",
-                                  (title, title)).fetchall():
-                if norm(doc["title"]).strip() != title:
+            words = [row["text"][start:end] for start, end in spans]
+            probes = sorted({*range(0, len(words) - 7, 12), len(words) - 8})
+            best = ([], None)
+            for doc in db.execute("SELECT * FROM docs WHERE published=1 AND instr(norm_title,?)=1 ORDER BY length(title) LIMIT 4",
+                                  (title,)).fetchall():
+                if norm(doc["title"]).strip() != title or "unpaged" in (doc["flags"] or ""):
                     continue
-                pages = chosen.setdefault(doc["id"], None)
-                if pages is None:
+                if doc["id"] not in texts:
                     pages = {}
                     for page, part, body in db.execute("SELECT page,part,body FROM passages WHERE doc=? ORDER BY part", (doc["id"],)):
-                        first, text = pages.get(page, (part, ""))
-                        have, new = text.split(), body.split()
-                        pages[page] = first, " ".join([*have, *(new[20:] if have[-20:] == new[:20] else new)])
-                    chosen[doc["id"]] = pages
-                for page, (first, text) in pages.items():
-                    hits = sum(phrase in text for phrase in phrases)
-                    if hits > best[0]:
-                        best = hits, doc, (page, first, text)
-            hits, doc, place = best
-            if hits < max(2, len(phrases) // 3) or "unpaged" in (doc["flags"] or ""):
+                        first, have = pages.get(page, (part, []))
+                        new = body.split()
+                        pages[page] = first, [*have, *(new[20:] if have[-20:] == new[:20] else new)]
+                    texts[doc["id"]] = {page: (first, " ".join(body)) for page, (first, body) in pages.items()}
+                hits = []
+                for start in probes:
+                    phrase = " ".join(words[start:start + 8])
+                    places = [page for page, (_first, text) in texts[doc["id"]].items() if phrase in text]
+                    if places:
+                        hits.append((start, places))
+                # A phrase printed on several pages, such as a running title, goes with the nearest phrase printed on one.
+                sure = [(start, places[0]) for start, places in hits if len(places) == 1]
+                hits = [(start, min(places, key=lambda page: abs(page - min(sure, key=lambda item: abs(item[0] - start))[1])))
+                        for start, places in hits] if sure else []
+                if len(hits) > len(best[0]):
+                    best = hits, doc
+            hits, doc = best
+            if len(hits) < max(2, len(probes) // 3):
                 output.append(row)
                 continue
-            output.append(dict(row, document_id=doc["id"], document_name=doc["filename"], document_title=label(doc), copy_of=row["document_id"],
-                               chunk_index=place[1], source_page=place[0], text=place[2], publisher=doc["source"], edition_year=doc["year"]))
+            breaks = [hit for index, hit in enumerate(hits) if not index or hit[1] != hits[index - 1][1]]
+            for index, (start, page) in enumerate(breaks):
+                begin = spans[start][0] if index else 0
+                end = spans[breaks[index + 1][0]][0] if index + 1 < len(breaks) else len(row["text"])
+                output.append(dict(row, document_id=doc["id"], document_name=doc["filename"], document_title=label(doc), copy_of=row["document_id"],
+                                   chunk_index=texts[doc["id"]][page][0], source_page=page, text=row["text"][begin:end].strip(),
+                                   publisher=doc["source"], edition_year=doc["year"]))
     return output
 
 

@@ -146,7 +146,7 @@ rate|معدل
 average|متوسط
 total|الاجمالي|مجموع
 share|percentage|نسبة|حصة
-forecast|projected|expected|المتوقع|توقعات
+forecast|projected|expected|المتوقع|توقعات|يتوقع|تتوقع
 target|المستهدف
 actual|الفعلي
 constant prices|real|الاسعار الثابتة|الحقيقي|الحقيقية
@@ -168,6 +168,9 @@ births|birth|المواليد
 deaths|mortality|الوفيات
 age|العمر|الاعمار
 region|regions|المنطقة|المناطق
+united states|america|الولايات المتحدة|امريكا
+current account|الحساب الجاري|الميزان الجاري|ميزان المعاملات الجارية
+bank account|bank accounts|حساب بنكي|حساب مصرفي|حسابات بنكية|حسابات مصرفية
 """.strip().splitlines())
 FILLER = frozenset(stem(word) for word in norm("""
 كم ما ماذا هو هي هل من في على الى عن مع بين و او ان كان كانت بلغ بلغت يبلغ تبلغ وصل وصلت حسب وفق وفقا لدى خلال عام سنة لعام
@@ -198,7 +201,10 @@ _AGGREGATE = {tuple(tokens(name)) for name in ("gcc", "مجلس التعاون",
 
 def _detach(word: str) -> str:
     """Drop one attached conjunction or preposition: بالقيمة, وعدد, لتكاليف."""
-    return stem(word[1:]) if len(word) > 4 and word[0] in "وبلفك" else word
+    if word[0] not in "وبلفك":
+        return word
+    # A short remainder must be a known word: بعام is "in the year", but بنك is not "ب + نك".
+    return stem(word[1:]) if len(word) > 4 or word[1:] in _KNOWN else word
 
 
 def _forms() -> dict[tuple[str, ...], tuple[tuple[str, ...], ...]]:
@@ -212,6 +218,7 @@ def _forms() -> dict[tuple[str, ...], tuple[tuple[str, ...], ...]]:
 
 
 _SYNONYMS = _forms()
+_KNOWN = FILLER | {phrase[0] for phrase in _SYNONYMS if len(phrase) == 1 and len(phrase[0]) > 2}
 _LONGEST = max(map(len, _SYNONYMS))
 
 
