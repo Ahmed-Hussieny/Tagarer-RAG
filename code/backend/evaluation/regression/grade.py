@@ -4,8 +4,8 @@ import re
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,")
 _EXCERPT = re.compile(r"لا تكفي المقاطع المتاحة|لم أجد في المقاطع|لم أتمكن من توثيق سلسلة|لم أجد في التقارير المفهرسة|لم أجد أدلة|do not establish every")
 CRITICAL = {"wrong_period", "wrong_entity", "wrong_indicator", "wrong_unit", "wrong_scope", "unsupported_number", "incomplete_ranking",
-            "context_lost", "calculation_error"}
-MINOR = {"wrong_status", "conflict_unreported", "citation_mismatch"}
+            "context_lost", "calculation_error", "wrong_status"}
+MINOR = {"conflict_unreported", "citation_mismatch"}
 
 
 def _plain(text):

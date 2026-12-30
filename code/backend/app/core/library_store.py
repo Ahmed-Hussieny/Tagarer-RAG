@@ -266,6 +266,49 @@ def full_report(ident):
         return [as_full(entry(row, 1.0)) for row in rows]
 
 
+def with_pages(rows):
+    """Give a copy of a published report, found by the other search lane, the report's own page.
+
+    Rows that are not a word-for-word copy of a published page are returned unchanged.
+    """
+    if not DEFAULT.exists():
+        return rows
+    output, chosen = [], {}
+    with database() as db:
+        for row in rows:
+            words = (row.get("text") or "").split()
+            if is_report(row["document_id"]) or row.get("source_page") or len(words) < 12:
+                output.append(row)
+                continue
+            starts = {round(step * (len(words) - 8) / 7) for step in range(8)}
+            phrases = [" ".join(words[start:start + 8]) for start in sorted(starts)]
+            best = (0, None, None)
+            title = norm(row.get("document_title") or "").strip()
+            for doc in db.execute("SELECT * FROM docs WHERE published=1 AND ?<>'' AND instr(norm_title,?)=1 ORDER BY length(title) LIMIT 4",
+                                  (title, title)).fetchall():
+                if norm(doc["title"]).strip() != title:
+                    continue
+                pages = chosen.setdefault(doc["id"], None)
+                if pages is None:
+                    pages = {}
+                    for page, part, body in db.execute("SELECT page,part,body FROM passages WHERE doc=? ORDER BY part", (doc["id"],)):
+                        first, text = pages.get(page, (part, ""))
+                        have, new = text.split(), body.split()
+                        pages[page] = first, " ".join([*have, *(new[20:] if have[-20:] == new[:20] else new)])
+                    chosen[doc["id"]] = pages
+                for page, (first, text) in pages.items():
+                    hits = sum(phrase in text for phrase in phrases)
+                    if hits > best[0]:
+                        best = hits, doc, (page, first, text)
+            hits, doc, place = best
+            if hits < max(2, len(phrases) // 3) or "unpaged" in (doc["flags"] or ""):
+                output.append(row)
+                continue
+            output.append(dict(row, document_id=doc["id"], document_name=doc["filename"], document_title=label(doc), copy_of=row["document_id"],
+                               chunk_index=place[1], source_page=place[0], text=place[2], publisher=doc["source"], edition_year=doc["year"]))
+    return output
+
+
 def titles(offset, limit):
     if not DEFAULT.exists():
         return [], 0

@@ -261,6 +261,8 @@ def quantity(m, metric):
         raw = raw.replace(",", "" if unit != "%" and len(raw.split(",")[-1]) == 3 else ".")
     if raw.count(".") > 1 or len(raw) > 24 or (unit == "%" and m["scale"]):
         return None
+    if unit == "%" and re.match(r"(?:قيمة|حجم|كمية|اجمالي|إجمالي)\s", metric.name):
+        return None  # "7%" is how much the value changed, not the value
     value = Decimal(raw) * 10 ** _SCALE.get(m["scale"], 0)
     if (unit == "count" and (value < 0 or value % 1 or (m["scale"] and Decimal(raw) >= 100000))) or (
         unit == "%" and abs(value) > 100

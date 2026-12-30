@@ -13,6 +13,8 @@ from app.core import places
 from app.core.report_library import norm
 
 _YEAR = re.compile(r"(?:19|20)\d{2}")
+_VISION = re.compile(r"(?:رؤية|رؤيه|Vision)(?:\s+(?:المملكة|المملكه|العربية|العربيه|السعودية|السعوديه|Saudi))*\s+2030")  # a name, not a period
+_GROUPED = re.compile(r"\d{1,3}(?:[,٬]\d{3})+")  # "2,022" in a table is an amount, not a year
 _YEAR_WORD = re.compile(r"(?<![\d.,])(?:19|20)\d{2}(?![\d.,]\d|\d)")
 _CALCULATION = re.compile(
     r"[÷/×≈]|نسب|فرق|فارق|زياد|زاد|ارتف|نمو|نما|انخف|تراجع|نقص|تغير|يعادل|تعادل|يمثل|تمثل|يشكل|تشكل|حصه|ضعف|اضعاف|اجمال|مجموع|"
@@ -24,7 +26,7 @@ _WORDS = {word: str(value) for value, group in enumerate((
     "واحد واحده one", "اثنان اثنين اثنتان اثنتين عامين two", "ثلاث ثلاثه three", "اربع اربعه four", "خمس خمسه five",
     "ست سته six", "سبع سبعه seven", "ثمان ثماني ثمانيه eight", "تسع تسعه nine", "عشر عشره ten"), 1)
     for word in group.split()}
-_PER = ((r"لكل (?:الف|1000)(?!\w)|per thousand", "1000"), (r"لكل عشره (?:الاف|الف)|per ten thousand", "10000"),
+_PER = ((r"لكل (?:الف|1000)(?!\w)|per thousand", "1000"), (r"لكل (?:عشره|10) (?:الاف|الف)|لكل 10[,.]?000|per (?:ten thousand|10,?000)", "10000"),
         (r"لكل (?:مائه|مايه|مئه) الف|per hundred thousand", "100000"))
 _MAX_OPERANDS = 10
 _SENTENCE = re.compile(r"(?<=[.!؟?])\s+|\n+")
@@ -82,6 +84,68 @@ def rescaled(claim: str, evidence: str, evidence_figures: set[str]) -> set[str]:
     spelled_out = {format((value * scale).normalize(), "f") for value, scale, _currency in amounts(evidence) if value}
     return found | {figure for figure in re.findall(r"\d+", re.sub(r"(?<=\d)[,٬](?=\d{3})", "", claim))
                     if len(figure) > 4 and figure in spelled_out}
+
+
+def other_base(claim: str, evidence: str) -> bool:
+    """The answer says "per thousand" where the passage only ever says "per ten thousand"."""
+    said, printed = ({value for pattern, value in _PER if re.search(pattern, _plain(text))} for text in (claim, evidence))
+    return bool(said and printed and not said & printed)
+
+
+def rebased(claim: str, evidence: str, evidence_figures: set[str]) -> set[str]:
+    """A printed rate restated per another base: 31.4 per 10,000 people is 3.14 per 1,000."""
+    said, printed = ({int(value) for pattern, value in _PER if re.search(pattern, _plain(text))} for text in (claim, evidence))
+    found = set()
+    for base in printed:
+        for other in said - {base}:
+            for value in filter(None, map(_decimal, evidence_figures)):
+                if _digits(format(value, "f")) > 1 and not _YEAR.fullmatch(format(value, "f")):
+                    found.add(format((value * other / base).normalize(), "f"))
+            found.add(str(max(base, other) // min(base, other)))
+    return found
+
+
+_ESTIMATE_COLUMN = re.compile(r"تقدير\w*\s+(?:ال)?ميزاني\w*(?:\s+(?:عام\s+)?20\d{2}م?)?\s*\**\s*\|?\s*(?:ال)?فعلي\w*|budget(?:\s+20\d{2})?\s*\|?\s*actual")
+_PLANNED = re.compile(r"تقدير|ميزاني|مقدر|مستهدف|متوقع|budget|estimat|forecast")
+
+
+def budgeted(figure: str, claim: str, passages: list[tuple[str, str]], read) -> bool:
+    """True when a table "estimate | actual" prints the figure first in its row and the answer gives it as the outcome."""
+    spot = next((match for match in re.finditer(r"\d[\d,٬٫.]*", claim) if figure in read(match[0].rstrip(".,"))), None)
+    clause = _plain(re.split(r"[،؛,](?!\d)", claim[:spot.start()])[-1]) if spot else ""
+    if not spot or _PLANNED.search(clause + _plain(claim[spot.end():spot.end() + 25])):
+        return False
+    judged = False
+    for text, _title in passages:
+        plain = _plain(text)
+        header = _ESTIMATE_COLUMN.search(plain)
+        for match in re.finditer(r"(?<![\d.,])\d[\d,٬٫.]*", plain):
+            if figure not in read(match[0].rstrip(".,")):
+                continue
+            row = header and re.match(r"\s*[%٪]?\s*\|?\s*\d[\d,٬٫.]*\s*[%٪]?(?!\s*\|?\s*[\d(])", plain[match.end():])
+            label = header and re.search(r"[^\W\d_][)%٪]?\s*\|?\s*$", plain[:match.start()])
+            if not (row and label and 0 <= match.start() - header.end() < 400):
+                return False
+            judged = True
+    return judged
+
+
+_GCC = re.compile(r"(?:دول )?(?:مجلس التعاون|الخليج)|(?<!\w)gcc(?!\w)")
+_MEMBER = re.compile(r"(?<!\w)(?:السعوديه|قطر|البحرين|الكويت|الامارات|عمان|saudi arabia|ksa|qatar|bahrain|kuwait|uae|oman)\s*[:|]?\s*$")
+
+
+def member_only(figure: str, claim: str, passages: list[tuple[str, str]], read) -> bool:
+    """True when a figure given for the GCC as a whole is printed in the same report as one member's value."""
+    text = _plain(claim)
+    if not _GCC.search(text) or _digits(figure) < 3 or re.search(r"السعودي|المملكه|قطر|البحرين|الكويت|الامارات|عمان|saudi|qatar|bahrain|kuwait|uae|oman", text):
+        return False
+    member = False
+    for body, _title in passages:
+        for _sentence, _near, before in _spots(figure, body, read):
+            if re.search(r"(?:الاجمالي|المجموع|الجمله|total|مجلس التعاون|gcc)\W*$", before):
+                return False
+            member = member or bool(_MEMBER.search(before))
+    return member
 
 
 def derived(claim: str, missing: set[str], percents: set[str], operands: list[str],
@@ -162,7 +226,7 @@ def misdated(figure: str, claim: str, passages: list[tuple[str, str]], read) -> 
         return False
     judged = False
     for text, _title in passages:
-        for sentence in _SENTENCE.split(text):
+        for sentence in _SENTENCE.split(_VISION.sub("الرؤية", text)):
             if len(re.findall(r"\d[\d,٬٫.]*", sentence)) > 10:
                 if any(_same(figure, match[0].rstrip(".,"), read) for match in re.finditer(r"\d[\d,٬٫.]*", sentence)):
                     return False
@@ -182,7 +246,7 @@ def wrong_year(figure: str, years: set[str], passages: list[tuple[str, str]], re
     dated = []
     for text, title in passages:
         for sentence, _near, _before in _spots(figure, text, read):
-            printed = {item for item in read(sentence) if _YEAR.fullmatch(item)}
+            printed = {item for item in read(_GROUPED.sub(" ", _VISION.sub("الرؤيه", sentence))) if _YEAR.fullmatch(item)}
             if not printed:
                 return False
             if _COMPARED.search(sentence):

@@ -103,32 +103,23 @@ def has(value, text):
     return bool(re.search(r"(?<![\d.])" + re.escape(value) + (r"(?!\d|\.\d)" if value[-1:].isdigit() else ""), _plain(text)))
 
 
-def grade_reference(case, answer, sources):
-    """Reference screen for the held-out questions. "review" means a person has to read the answer."""
-    need = [value for value in case["need"] if not has(value, case["question"])] or case["need"]
-    if re.search(r"لا تكفي المقاطع|لم أجد|لم أتمكن|لا تتوفر|لا يتوفر|could not find|did not find|do not establish", answer):
-        return "abstained", []
-    found = [value for value in need if has(value, answer)]
-    if len(found) == len(need):
-        return ("correct", []) if case["doc"] in [s.get("document_id") for s in sources] else ("correct_other_source", [])
-    return "review", [f"{len(found)}/{len(need)} reference values"]
-
-
 def questions(sets):
     folder = HERE.parent
     rows = []
     if "regression" in sets:
         rows += [dict(case, set="regression") for case in json.loads((folder / "regression/cases.json").read_text("utf8"))]
     if "heldout" in sets:
-        held = [dict(case, set="heldout", conversation=[]) for case in json.loads((folder / "retrieval_bench.json").read_text("utf8"))
-                if case["split"] == "heldout"]
+        sources = {case["id"]: case for case in json.loads((folder / "retrieval_bench.json").read_text("utf8"))}
+        held = [dict(case, set="heldout", printed=sources[case["id"]]["need"])
+                for case in json.loads((folder / "regression/heldout_cases.json").read_text("utf8"))]
         # A fixed shuffle: if the budget ends early, the part that ran is still an unbiased sample.
         rows += sorted(held, key=lambda case: hashlib.sha256(case["id"].encode()).hexdigest())
     return rows
 
 
 def summary(rows):
-    answers = [row for row in rows if row.get("type") == "answer"]
+    # The latest answer to a question counts, so a re-run after a fix replaces the earlier one.
+    answers = list({(row["model"], row["set"], row["case"]): row for row in rows if row.get("type") == "answer"}.values())
     done = {(row["model"], row["set"], row["case"]) for row in answers}
     failed = {(row["model"], row["set"], row["case"]) for row in rows if row.get("type") == "error"} - done
     lines = [f"no answer because of an error: {model} | {name} | {case}" for model, name, case in sorted(failed)]
@@ -215,8 +206,8 @@ async def main(options, earlier, out=print):
     httpx.Client.post = lambda client, url, **kwargs: meter.post(client, url, **kwargs)
     rag.assemble_context, rag.generate_answer = assemble, generate
     memory, estimate = {}, {}
-    done = {(row["model"], row["set"], row["case"]) for row in earlier if row.get("type") == "answer"}
-    chosen = questions(options.sets)
+    done = {(row["model"], row["set"], row["case"]) for row in earlier if row.get("type") == "answer" and row["case"] not in options.cases}
+    chosen = [case for case in questions(options.sets) if not options.cases or case["id"] in options.cases]
     try:
         for number, case in enumerate(chosen, 1):
             for model in options.models:
@@ -243,14 +234,14 @@ async def main(options, earlier, out=print):
                 if not options.execute:
                     continue
                 answer, sources, contexts = result.get("answer") or "", result.get("sources") or [], seen.get("contexts", [])
-                outcome, tags = (grade(case, answer) if case["set"] == "regression" else grade_reference(case, answer, sources))
+                outcome, tags = grade(case, answer)
                 calls = [row for row in meter.calls[first:] if row["model"] == model]
                 log(dict(type="answer", model=model, set=case["set"], case=case["id"], question=case["question"], outcome=outcome, tags=tags,
                          ms=round((time.monotonic() - started) * 1000), calls=len(calls), finish=[row["finish"] or "" for row in calls],
                          usd=round(sum(row["usd"] for row in meter.calls[first:]), 8), answer=answer, raw=seen.get("raw", []),
                          sources=[[s.get("document_title"), s.get("page", s.get("source_page"))] for s in sources],
                          contexts=[[c.document_title, c.source_page] for c in contexts],
-                         evidence_in_context=bool(case["set"] == "heldout" and any(all(has(v, c.text) for v in case["need"]) for c in contexts)),
+                         evidence_in_context=bool(case["set"] == "heldout" and any(all(has(v, c.text) for v in case["printed"]) for c in contexts)),
                          need=case["need"], code=build_info.code()))
                 print(f"{number}/{len(chosen)} {case['id']} {outcome} USD {meter.spent:.4f}", file=sys.stderr)
             if meter.stopped:
@@ -278,6 +269,7 @@ def arguments(values=None):
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--models", nargs="+", default=["gpt-5.4-mini"], choices=["gpt-5.4-mini", "gpt-4o-mini"])
     parser.add_argument("--sets", nargs="+", default=["regression", "heldout"], choices=["regression", "heldout"])
+    parser.add_argument("--cases", nargs="+", default=[], help="ask only these, again even if already answered")
     parser.add_argument("--budget", type=float, default=LIMIT)
     options = parser.parse_args(values)
     if not 0 < options.budget <= LIMIT:

@@ -1,0 +1,912 @@
+[
+ {
+  "id": "Q002",
+  "question": "كم ميناء خليجي للحاويات ضمن قائمة الموانئ الـ70 الأكثر كفاءة عالميا؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "10"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q003",
+  "question": "How much were Saudi FDI inflows in Q1 2023?",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "8.1",
+   "10.2"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q007",
+  "question": "كم بلغت تحويلات العمالة الوافدة من دول مجلس التعاون إلى الخارج عام 2016؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "111.5"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q008",
+  "question": "كم متوسط اتفاقيات إعادة الشراء المعاكس اليومي في الربع الرابع 2012 مقارنة بالربع السابق؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "91,724",
+   "67,356"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q009",
+  "question": "كم كانت نسبة الاحتياطي القانوني على الودائع تحت الطلب في الربع الأول 2021؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "7.0|7"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q012",
+  "question": "What was the GCC GDP at constant prices in the fourth quarter of 2021?",
+  "conversation": [],
+  "answerable": "no",
+  "need": [],
+  "partial": [],
+  "say": [
+   "غير متوف|غير متاح|لا (?:توجد|تتوفر|تذكر)|لم (?:أجد|يرد)|not (?:available|given|stated)|could not|couldn.t|do(?:es)? not"
+  ],
+  "forbid": [
+   {
+    "tag": "wrong_entity",
+    "pattern": "(?i)gcc(?:(?!saudi)[^.]){0,90}(?:188[.,]1|(?<!\\d)8[.,]6)"
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q017",
+  "question": "كم بلغت المحفظة الاستثمارية الموحدة لصندوق النقد العربي في نهاية 1998؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "453,115"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q018",
+  "question": "كم كانت واردات السعودية من الولايات المتحدة في 2011 مقارنة بعام 2000؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "61.9",
+   "21.8"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q019",
+  "question": "كم عدد خطوط الائتمان التي أقرها برنامج تمويل التجارة العربية حتى نهاية 2005؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "382"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q023",
+  "question": "كم بلغ رأس المال المدفوع لصندوق النقد العربي في نهاية 1993؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "323,840"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q024",
+  "question": "ما نسبة تأثير مجموعة الأغذية والمشروبات على مؤشر تكاليف المعيشة في الربع الثاني 2013؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "39.2"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q027",
+  "question": "كم عدد المنشآت الخاضعة للتفتيش العمالي في السعودية عام 2020؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "910,827"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q028",
+  "question": "كم عدد المتطوعين المتحقق بنهاية 2020 مقابل المستهدف؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "409,123",
+   "300,000"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q029",
+  "question": "كم عدد المستفيدات من برنامج نقل المرأة العاملة في الربع الثاني 2020؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "836"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q032",
+  "question": "ما نسبة توظيف خريجي الماجستير في الجامعة السعودية الإلكترونية خلال سنة من التخرج؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "82"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q033",
+  "question": "كم عدد المشتغلين المواطنين في السعودية حسب ملامح سوق العمل الخليجي 2011-2014؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "4,926,184"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q034",
+  "question": "كم عدد المكالمات التي رد عليها مركز اتصال صندوق تنمية الموارد البشرية في الربع الثالث 2021؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "246,810"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q038",
+  "question": "What share of companies using GenAI does Deloitte forecast will launch agentic AI pilots in 2025?",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "25"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q043",
+  "question": "كم عدد المساكن المشغولة في منطقة الرياض حسب تعداد 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "2.27"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q044",
+  "question": "كم قيمة الاستثمارات الموقعة في معرض سيتي سكيب 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "110"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q047",
+  "question": "كم مبلغ التسهيلات الذي سحبه صندوق الأهلي ريت 1 كدفعة أولى في 2019؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "255"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q048",
+  "question": "What valuation premium is associated with higher ESG performance in oil and gas?",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "19"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q049",
+  "question": "كم وصل عدد المنتظرين للدعم العقاري قبل رؤية 2030؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "360"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q052",
+  "question": "كم نسبة السياح الوافدين إلى السعودية من دول الخليج في 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "31",
+   "8.6"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q053",
+  "question": "كم بلغ عدد السياح الوافدين إلى دول مجلس التعاون في 2017 وما نسبة التراجع؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "59|59,174|59.2",
+   "0.9"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q054",
+  "question": "كم عدد الغرف الفندقية في منطقة الرياض ومتوسط سعر الليلة؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "16,093",
+   "462"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q057",
+  "question": "كم بلغ إنفاق السياح في السعودية عام 2019؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "164.56|164.61"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q058",
+  "question": "كم عدد مخالفات الترفيه في مكة المكرمة في الربع الثاني 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "362"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q059",
+  "question": "كم ليلة إقامة قضاها السياح المحليون في السعودية عام 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "369.6"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q062",
+  "question": "What was total inbound visitor spending in GCC countries in 2019?",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "81.1"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q063",
+  "question": "كم عدد السياح الوافدين للسعودية في الربع الثالث 2022 وكم أنفقوا؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "4.4",
+   "35.6"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q064",
+  "question": "كم نسبة مساحة المحميات الطبيعية من مساحة دول مجلس التعاون في 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "15.1"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q067",
+  "question": "كم عدد شكاوى عدم تغطية العلاج لدى مجلس الضمان الصحي في 2014؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "977",
+   "61.6"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q069",
+  "question": "كم مكالمة استقبلها مركز 937 في 2024؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "13 مليون"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q074",
+  "question": "كم حالة ساهمت جمعية الكوثر الصحية في علاجها عام 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "1,231"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q077",
+  "question": "كم عدد الشكاوى ضد شركات التأمين لدى مجلس الضمان الصحي عام 1431هـ؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "375"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q078",
+  "question": "كم تكلفة مشروع إعادة تأهيل مباني جامعة الملك سعود والبنية التحتية؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "4,843,800"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q079",
+  "question": "ما نسبة مشاريع التعليم التي نفذتها الأونروا ضمن مساعدات المملكة؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "74.94"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q082",
+  "question": "ما نسبة حملة الماجستير من المعلمين مقابل المعلمات في السعودية حسب تاليس؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "6.2",
+   "3.1"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q084",
+  "question": "كم إجمالي عقود مشروعات المدارس في جدة لدى شركة تطوير التعليم القابضة؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "593.4"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q092",
+  "question": "كم بلغت الأصول المدارة في السعودية بنهاية 2022 مقارنة بعام 2021؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "743|743,400.8",
+   "758|758,440.3"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q093",
+  "question": "كم عدد مقاعد لجان المراجعة في الشركات المدرجة عام 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "622"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q094",
+  "question": "كم الميزانية المرصودة لمعرض إكسبو الرياض 2030؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "7.8|29.3"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q097",
+  "question": "كم نسبة الإيرادات غير المحصلة في قطاع صناديق الريت السعودية 2024 مقارنة بـ2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "19",
+   "20"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q099",
+  "question": "كم قيمة تسهيلات التورق التي وقعتها شركة أمنكو لمشروع المواقف الذكية؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "79 مليون"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q102",
+  "question": "كم نسبة السعودة في شركة الإنماء للاستثمار عام 2021؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "94.5"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q103",
+  "question": "كم انخفضت قيمة الاستثمار الجريء في السعودية في النصف الأول 2024؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "7"
+  ],
+  "partial": [],
+  "say": [
+   "انخف|تراجع"
+  ],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q104",
+  "question": "ما مستهدف نسبة رضا المستفيدين عن الخدمات الحكومية الرقمية بحلول 2025؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "90"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q107",
+  "question": "كم بلغت تعويضات العاملين في ميزانية الربع الثالث 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "109,752"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q108",
+  "question": "كم الإيرادات غير النفطية في النصف الأول من 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "237,422"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q109",
+  "question": "How much did the Saudi government actually spend on compensation of employees in Q4 2021?",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "126,547"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q112",
+  "question": "كم شخص في السعودية يملك حساب بنكي وما نسبتهم من السكان؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "24.4",
+   "74"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q113",
+  "question": "كم نتيجة مؤشر نضج التجربة الرقمية للخدمات الحكومية في 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "77.26"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q114",
+  "question": "كم ميزانية مبادرة Fuel من البرنامج الوطني لتطوير التقنية؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "266"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q118",
+  "question": "كم إجمالي الوحدات العقارية في السعودية حسب تعداد 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "12,414,696"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q119",
+  "question": "ما نسبة المتطوعين من كبار السن السعوديين 65 سنة فأكثر في 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "4.6",
+   "4.7"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q122",
+  "question": "ما أكبر جنسية بين غير السعوديين في تعداد 2022 وما نسبتها؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "15.8"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q123",
+  "question": "كم عدد الإناث في دول مجلس التعاون في تقرير 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "20.7|21,624,412|21.6"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q124",
+  "question": "كم نسبة غير المواطنين من سكان دول مجلس التعاون في 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "46.1"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q133",
+  "question": "ما مستهدف سابك لخفض كثافة الطاقة بحلول 2035؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "25%",
+   "2010"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q137",
+  "question": "كم صافي دخل سابك في 2018 مقارنة بـ2017؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "21.5",
+   "18.4"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q143",
+  "question": "كم يتوقع كابسارك نمو الطلب الهندي على النفط في الربع الرابع 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "410",
+   "290"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q144",
+  "question": "كم قدرة احتجاز الكربون في معالجة الغاز الطبيعي عالميا في 2024؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "34.4"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q147",
+  "question": "كم إنتاج الغاز الطبيعي في دول مجلس التعاون في 2018 مقارنة بـ2017؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "490.2",
+   "477.5"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q148",
+  "question": "كم يتوقع كابسارك نمو الطلب السعودي على النفط في 2022 و2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "60 الف",
+   "40 الف"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q152",
+  "question": "كم بلغت تبرعات الشركة السعودية للكهرباء في 2024؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "5.7"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q153",
+  "question": "كم برنامج تدريبي أقامته هيئة تنظيم المياه والكهرباء في 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "160"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "Q154",
+  "question": "كم ترتيب مدينة الملك عبدالله للطاقة الذرية في القياس السابع للتحول الإلكتروني؟",
+  "conversation": [],
+  "answerable": "yes",
+  "need": [
+   "82"
+  ],
+  "partial": [],
+  "say": [],
+  "forbid": [],
+  "verified_against": "extracted_text"
+ }
+]

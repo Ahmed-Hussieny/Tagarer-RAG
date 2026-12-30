@@ -55,18 +55,15 @@ def test_only_openai_is_reachable_and_the_limit_cannot_be_raised():
         live.arguments(["--budget", "2"])
 
 
-def test_reference_screen():
-    case = dict(question="كم ميناء ضمن قائمة الموانئ الـ70؟", need=["70", "405"], doc="d")
-    assert live.grade_reference(case, "المجموع ٤٠٥ موانئ", [{"document_id": "d"}])[0] == "correct"
-    assert live.grade_reference(case, "المجموع 405 موانئ", [{"document_id": "x"}])[0] == "correct_other_source"
-    assert live.grade_reference(case, "المجموع 1405", [])[0] == "review"
-    assert live.grade_reference(case, "لم أجد الرقم", [])[0] == "abstained"
+def test_reviewed_references_replace_values_the_question_does_not_ask_for():
+    cases = {case["id"]: case for case in live.questions(["heldout"])}
+    assert len(cases) == 68 and cases["Q009"]["need"] == ["7.0|7"] and cases["Q009"]["printed"] == ["7.0", "4.0"]
 
 
 @pytest.fixture
 def ready(index, monkeypatch):  # noqa: F811
-    ident = publish("a.txt", "تقرير المصانع", [(1, "تأثر قطاع المصانع بالتمويل الصناعي، وبلغ عدد المصانع القائمة 10,966 مصنعا في عام 2022 بفضل التمويل.")])
-    case = dict(id="Q1", set="heldout", question="اشرح كيف أثر التمويل الصناعي على المصانع القائمة في عام 2022", need=["10,966"], doc=ident, conversation=[])
+    publish("a.txt", "تقرير المصانع", [(1, "تأثر قطاع المصانع بالتمويل الصناعي، وبلغ عدد المصانع القائمة 10,966 مصنعا في عام 2022 بفضل التمويل.")])
+    case = dict(id="Q1", set="heldout", question="اشرح كيف أثر التمويل الصناعي على المصانع القائمة في عام 2022", need=["10,966"], printed=["10,966"], conversation=[], answerable="yes", partial=[], say=[], forbid=[])
 
     async def no_native(**_):
         return []
@@ -95,6 +92,10 @@ def test_whole_run_is_recorded_and_resumed(ready, monkeypatch):
     monkeypatch.setenv(live.KEY, "eval")
     again = []
     meter = asyncio.run(live.main(live.arguments(["--execute"]), rows, out=again.append))
+    monkeypatch.setenv(live.KEY, "eval")
+    forced = []
+    asyncio.run(live.main(live.arguments(["--execute", "--cases", "Q1"]), rows, out=forced.append))
+    assert json.loads(forced[-1])["type"] == "answer"
     assert again == [] and meter.spent == pytest.approx(answer["usd"])
 
 

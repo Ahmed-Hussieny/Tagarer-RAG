@@ -616,7 +616,7 @@ def _figures(text: str) -> set[str]:
     # The "× 100" of a percentage formula is not a figure of the answer.
     text = re.sub(r"[×*]\s*100(?![\d.,])", " ", text)
     # "رؤية 2030" names a programme, not a period.
-    text = re.sub(r"((?:رؤية|رؤيه|Vision)(?:\s+(?:المملكة|السعودية|Saudi))*)\s+2030", r"\1", text)
+    text = re.sub(r"((?:رؤية|رؤيه|Vision)(?:\s+(?:المملكة|العربية|السعودية|Saudi))*)\s+2030", r"\1", text)
     text = _ungroup(text)
     return {figure.replace(",", ".").rstrip("0").rstrip(".") if re.search(r"[.,]", figure) else figure
             for figure in re.findall(r"\d+(?:[.,]\d+)?", text)}
@@ -698,8 +698,10 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
 
     def signed_figures(value: str) -> set[tuple[str, str]]:
         value = value.translate(_NUMBER_TRANSLATION).replace("−", "-")
-        return {(sign, next(iter(_figures(figure))))
-                for sign, figure in re.findall(r"(?<![\d-])([+-])\s*(\d+(?:[.,]\d+)?)", value)}
+        # In "103.4 + 61.21" the sign joins two figures; it is not part of the second one.
+        return {(match[1], next(iter(_figures(match[2]))))
+                for match in re.finditer(r"(?<![\d-])([+-])\s*(\d+(?:[.,]\d+)?)", value)
+                if not re.search(r"[\d%٪)]\s+$", value[:match.start()])}
 
     def title_years(ctx: Context) -> set[str]:
         """A title's year dates the figures only when the passage itself names no other year."""
@@ -726,7 +728,11 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
             ctx = by_key[(citation.document_id, citation.chunk_index)]
             passages.append(ctx.text)
             own = _printed_figures(ctx.text)
-            printed |= own | title_years(ctx) | figure_check.spelled(ctx.text) | figure_check.rescaled(claim, ctx.text, own)
+            restated = figure_check.rebased(claim, ctx.text, own)
+            if figure_check.other_base(claim, ctx.text):
+                own = {figure for figure in own if _ANY_YEAR.fullmatch(figure)}
+            printed |= (own | title_years(ctx) | figure_check.spelled(ctx.text) | figure_check.rescaled(claim, ctx.text, own)
+                        | restated)
             signed |= signed_figures(ctx.text)
             # A table states the unit once, away from its cells.
             printed_percents |= own if _RATE_WORD.search(ctx.text) else _percent_figures(ctx.text)
@@ -751,6 +757,15 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
                  and figure_check.misdated(figure, claim, evidence, _printed_figures)]
         if moved:
             return f"the cited passage gives {', '.join(sorted(moved))} for another year than the one named beside it"
+        cited_documents = {citation.document_id for citation in citations}
+        report = [(ctx.text, ctx.document_title or "") for ctx in contexts if ctx.document_id in cited_documents]
+        partial = [figure for figure in values if figure_check.member_only(figure, claim, report, _printed_figures)]
+        if partial:
+            return f"the same report prints {', '.join(sorted(partial))} for one member country, not for the GCC as a whole"
+        planned = [figure for figure in values if figure_check.budgeted(figure, claim, evidence, _printed_figures)]
+        if planned:
+            return (f"{', '.join(sorted(planned))} is in the budget-estimate column of the table; the actual value is the next figure"
+                    " in that row")
         if any(figure_check.wrong_year(figure, years, evidence, _printed_figures) for figure in values):
             return "the cited passage gives this figure for another year"
         found = figure_check.scope_notes(claim, values, f"{query} {heading}", evidence, _printed_figures)
@@ -800,8 +815,22 @@ class _Review:
         return len(self.rejected) + self.unordered
 
 
+_OFFER = re.compile(
+    r"\s*(?:إذا|اذا|إن|لو)\s+(?:أردت|اردت|كنت تريد|رغبت|شئت|أحببت)[^\n]*?(?:أستطيع|استطيع|يمكنني|بإمكاني)|\s*(?:If you(?:'d| would)? (?:want|like|wish)|Would you like)\b",
+    re.IGNORECASE)
+
+
+def _without_offers(answer: str) -> str:
+    """Drop a closing offer of further figures. It answers nothing, and its figures would be judged as claims."""
+    lines = answer.rstrip().split("\n")
+    while len(lines) > 1 and (not lines[-1].strip() or _OFFER.match(lines[-1]) and (
+            _figures(lines[-1]) or bool(re.search("[ء-ي]", lines[0])) != bool(re.match(r"\s*[ء-ي]", lines[-1])))):
+        lines.pop()
+    return "\n".join(lines).rstrip() or answer
+
+
 def _review(answer: str, query: str, contexts: list[Context]) -> _Review:
-    answer = resolve_citations(answer, query, contexts)
+    answer = resolve_citations(_without_offers(answer), query, contexts)
     corrections: dict[str, str] = {}
     _check_claims(answer, query, contexts, corrections=corrections)
     for cut, rounded in corrections.items():
@@ -2043,8 +2072,10 @@ async def rag_query(
                             passages=[research_flow.identify(row) for row in page_rows])
         if page_rows:
             indexed_pages = True
-            native = [row for row in results if not library.is_report(row["document_id"])]
-            legacy = [row for row in results if library.is_report(row["document_id"])]
+            # Older copies of the published reports carry no page number. Point them at the page itself.
+            results = await search_txt(library.with_pages, results) or results
+            native = [row for row in results if not library.is_report(row["document_id"]) or row.get("copy_of")]
+            legacy = [row for row in results if library.is_report(row["document_id"]) and not row.get("copy_of")]
             results = page_index.merge(page_rows, [*native, *legacy[:2]], max(top_k, 14) if analysis_request else top_k)
     if not indexed_pages and user_id and use_hybrid and page_evidence.enabled() and library.DEFAULT.is_file():
         try:
@@ -2210,7 +2241,7 @@ async def rag_query(
             raw_answer = partial
             research_flow.event("validation", decision="partial", reason="unsupported_numeric_claim")
     # Two sources that disagree are both shown; the reader sees that the figure is contested.
-    disagreements = [line for line in source_conflicts.find(raw_answer, contexts)
+    disagreements = [line for line in [*source_conflicts.find(raw_answer, contexts), *source_conflicts.part_above_whole(raw_answer)]
                      if not _has_unsupported_numeric_claim(line, query, contexts)] if extract_citations(raw_answer, contexts) else []
     if disagreements:
         research_flow.event("source_conflict", found=disagreements)

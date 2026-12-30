@@ -65,6 +65,29 @@ def find(answer: str, contexts) -> list[str]:
     return list(dict.fromkeys(sentences))[:2]
 
 
+_PART = re.compile(r"(?:ال)?(?:ربع|نصف) (?:الاول|الثاني|الثالث|الرابع)|شهر|quarter|half")
+
+
+def part_above_whole(answer: str) -> list[str]:
+    """A quarter far larger than the year that contains it means that one source misprinted the unit."""
+    if not re.search("[ء-ي]", answer):
+        return []
+    whole, parts = [], []
+    for sentence in re.split(r"(?<=[.!؟?])\s+|\n+", answer):
+        marker = re.search(r"\[Doc \d+\]", sentence)
+        text = plain(re.sub(r"\[[^\]]*\]", "", sentence))
+        years, found = set(_YEAR.findall(text)), [item for item in amounts(text) if item[0]]
+        if marker and len(years) <= 1 and len(found) == 1:
+            value, scale, _currency = found[0]
+            (parts if _PART.search(text) else whole).append((years, value, scale, _topic(text, 0), marker[0]))
+    for years, value, scale, topic, marker in whole:
+        for other_years, other, other_scale, _other_topic, other_marker in parts:
+            if (not other_years or years == other_years) and value * scale * 20 < other * other_scale:
+                return [f"رقم السنة كاملة ({format(value.normalize(), 'f')} {_AR_SCALE[scale]} {marker}) أصغر من رقم جزء منها "
+                        f"({other:,} {_AR_SCALE[other_scale]} {other_marker})، والأرجح أن وحدة أحدهما مكتوبة خطأ في المصدر."]
+    return []
+
+
 def _close(a: Decimal, b: Decimal) -> bool:
     return abs(a - b) <= abs(b) / 100
 

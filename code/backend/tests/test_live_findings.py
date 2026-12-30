@@ -1,0 +1,93 @@
+"""Faults found by the first live run: right answers the checks refused, and a wrong one they let through."""
+from app.core import figure_check, library_store, rag, source_conflicts
+from app.core.rag import Context
+from tests.test_page_index import index, publish  # noqa: F401
+
+
+def _ctx(text, title="تقرير", key="d"):
+    return Context(text=text, document_id=key, chunk_index=0, score=1.0, document_title=title)
+
+
+def _ok(answer, question, *contexts):
+    return [claim.supported for claim in rag._check_claims(answer, question, list(contexts))]
+
+
+def test_country_name_inside_the_vision_title_is_not_a_year():
+    page = _ctx("تحقيق رؤية المملكة العربية السعودية 2030 في توطين الوظائف بنسبة سعودة بلغت 94.5 %. وختاما", "التقرير السنوي لشركة الإنماء للاستثمار لعام 2021م")
+    question = "كم نسبة السعودة في شركة الإنماء للاستثمار عام 2021؟"
+    assert _ok("بلغت نسبة السعودة في الشركة عام 2021م 94.5%. [Doc 1]", question, page) == [True]
+    assert _ok("بلغت نسبة السعودة في الشركة عام 2021م 95.4%. [Doc 1]", question, page) == [False]
+
+
+def test_plus_between_two_figures_is_an_operation_not_a_sign():
+    inbound = _ctx("بلغ إنفاق السياحة الوافدة 103.4 مليار ريال سعودي في 2019", key="a")
+    local = _ctx("بلغ إنفاق الرحلات السياحية المحلية 61.21 مليار ريال سعودي في 2019", key="b")
+    first = "إنفاق السياحة الوافدة 103.4 مليار ريال والمحلية 61.21 مليار ريال في 2019 [Doc 1] [Doc 2].\n"
+    total = "المجموع للوافدة والمحلية {} مليار ريال سعودي، وذلك بجمع 103.4 + 61.21 [Doc 1] [Doc 2]."
+    assert _ok(first + total.format("164.61"), "كم بلغ الإنفاق عام 2019؟", inbound, local) == [True, True]
+    assert _ok(first + total.format("165.61"), "كم بلغ الإنفاق عام 2019؟", inbound, local) == [True, False]
+    fell = _ctx("معدل النمو في 2020 بلغ 4.1%")
+    assert _ok("بلغ التغير -4.1% في 2020 [Doc 1].", "كم التغير في 2020؟", fell) == [False]
+
+
+def test_rate_may_be_restated_per_thousand():
+    page = _ctx("معدلات الموارد البشرية لكل عشرة آلاف نسمة عام 2018م: الأطباء (يشمل أطباء الأسنان): 31.4 الصيادلة: 8.7")
+    question = "كم عدد الأطباء لكل ألف نسمة؟"
+    said = "معدل الأطباء مع أطباء الأسنان عام 2018: 31.4 لكل 10 آلاف نسمة، وهذا يعادل {} لكل ألف نسمة بعد القسمة على 10. [Doc 1]"
+    assert _ok(said.format("3.14"), question, page) == [True]
+    assert _ok(said.format("3.41"), question, page) == [False]
+    assert _ok("معدل الأطباء 31.4 لكل ألف نسمة عام 2018 [Doc 1].", question, page) == [False]
+
+
+BUDGET = ("أبرز المؤشرات الاقتصادية النمو 2024م تقديرات ميزانية 2024** الفعلي* نمو إجمالي الناتج المحلي الحقيقي 4.4% 2.0% "
+          "إجمالي الناتج المحلي الإسمي (مليار ريال) 4,261 4,649 التضخم 2.2% 1.7% * المصدر")
+
+
+def test_budget_estimate_is_not_given_as_the_outcome():
+    question = "ما نمو الناتج المحلي الحقيقي عام 2024؟"
+    assert _ok("بلغ نمو الناتج المحلي الحقيقي في 2024 نحو 4.4% [Doc 1].", question, _ctx(BUDGET)) == [False]
+    assert _ok("بلغ نمو الناتج المحلي الحقيقي في 2024 نحو 2.0% [Doc 1].", question, _ctx(BUDGET)) == [True]
+    assert _ok("بلغ النمو الحقيقي 2.0% في 2024، مقابل تقدير الميزانية البالغ 4.4% [Doc 1].", question, _ctx(BUDGET)) == [True]
+    assert not figure_check.budgeted("4649", "بلغ الناتج الاسمي 4,649 مليار ريال", [(BUDGET, "")], rag._printed_figures)
+
+
+def test_quarter_above_its_year_reveals_a_misprinted_unit():
+    answer = "بلغ التمويل في عام 2024 نحو 91.06 مليون ريال [Doc 2].\n\nوبلغ في الربع الأول من 2024 نحو 22,103 مليون ريال [Doc 1]."
+    line, = source_conflicts.part_above_whole(answer)
+    assert "91.06 مليون [Doc 2]" in line and "22,103 مليون [Doc 1]" in line
+    assert source_conflicts.part_above_whole(answer.replace("91.06 مليون", "91.06 مليار")) == []
+    assert source_conflicts.part_above_whole(answer.replace("عام 2024", "عام 2023")) == []
+
+
+def test_offers_with_figures_or_in_another_language_are_dropped():
+    fact = "بلغ العدد 100 [Doc 1]."
+    assert rag._without_offers(fact + "\n\nIf you want, I can also list ترتيب أكبر 8 جنسيات.") == fact
+    assert rag._without_offers(fact + "\n\nإذا أردت، أستطيع أن أذكر لك أرقام 2021.") == fact
+    kept = fact + "\n\nإذا أردت، أستطيع تلخيص التقرير."
+    assert rag._without_offers(kept) == kept and rag._without_offers("إذا أردت، أستطيع أن أذكر 2021.")
+
+
+def test_copy_of_a_published_report_gets_its_page(index):  # noqa: F811
+    words = " ".join(f"كلمة{n}" for n in range(60))
+    ident = publish("a.txt", "تقرير الطاقة", [(1, "مقدمة عامة عن التقرير"), (2, f"بلغ الإنتاج 490 مليار متر مكعب {words}")])
+    copy = dict(document_id="native", chunk_index=7, document_title="تقرير الطاقة", text=f"490 مليار متر مكعب {words}", retrieval_score=0.6)
+    row, = library_store.with_pages([copy])
+    assert (row["document_id"], row["source_page"], row["copy_of"]) == (ident, 2, "native") and "بلغ الإنتاج" in row["text"]
+    other = dict(copy, text=" ".join(f"نص{n}" for n in range(60)))
+    private = dict(copy, document_title="ملف خاص")
+    assert library_store.with_pages([other, private]) == [other, private]
+    assert library_store.visibility(ident, False, library_store.version()) == 1
+    assert library_store.with_pages([copy]) == [copy]
+
+
+def test_one_members_value_is_not_the_gcc_total():
+    table = _ctx("الناتج المحلي بالأسعار الثابتة الربع الرابع 2021م مليار دولار أمريكي السعودية 188.1 KSA قطر 45.7 Qatar", "الناتج في مجلس التعاون 2021")
+    page = Context(text="GDP at Constant Prices, Q4-2021 188.1 مليار دولار أمريكي", document_id="d", chunk_index=1, score=1.0, document_title="الناتج في مجلس التعاون 2021")
+    question = "What was the GCC GDP at constant prices in the fourth quarter of 2021?"
+    assert _ok("The GCC GDP at constant prices in Q4 2021 was 188.1 billion US dollars. [Doc 2]", question, table, page) == [False]
+    assert _ok("Saudi GDP at constant prices in Q4 2021 was 188.1 billion US dollars. [Doc 2]", question, table, page) == [True]
+
+
+def test_grouped_amount_in_a_table_is_not_a_year():
+    table = _ctx("Population 2018م No. البيان الجملة 2,022 2,579,236 الإجمالي إناث Females 14,172,704 21,624,412", "الكتاب الإحصائي لعام 2018م")
+    assert _ok("بلغ عدد الإناث في عام 2018 21,624,412 نسمة [Doc 1].", "كم عدد الإناث في 2018؟", table) == [True]

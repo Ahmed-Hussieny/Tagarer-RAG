@@ -12,6 +12,7 @@ import asyncio
 from functools import lru_cache
 import json
 import os
+import re
 from pathlib import Path
 import sys
 import time
@@ -21,6 +22,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument("label")
 parser.add_argument("--code", default=str(HERE.parents[1]))
 parser.add_argument("--output", default=str(HERE / "results"))
+parser.add_argument("--recorded", default="model_outputs.json", help="or live_gpt54mini.json: 96 complete outputs of the live run")
+parser.add_argument("--slice", default=":", help="for example 0:32, to split a long run")
 options = parser.parse_args()
 os.environ.setdefault("ENVIRONMENT", "test")
 sys.path.insert(0, options.code)
@@ -45,7 +48,16 @@ def evidence(spec):
     found = [ident for ident, title in sorted(catalog(), key=lambda item: len(item[1])) if wanted in title]
     assert found, spec
     rows = library.full_report(found[0])
-    page = spec.get("page") or next((row["source_page"] for row in rows if norm(spec["contains"]) in norm(row["text"])), None)
+    if spec.get("figures") and "page" not in spec:  # recorded without a page: the one printing most of the cited figures
+        pages = {}
+        for row in rows:
+            pages[row["source_page"]] = pages.get(row["source_page"], "") + " " + row["text"].translate(str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,"))
+        figures = {figure.replace(",", "") for figure in spec["figures"]}  # "594.3" identifies a page, "10" does not
+        printed = {page: set(re.findall(r"\d+(?:\.\d+)?", re.sub(r"(?<=\d),(?=\d{3})", "", text))) for page, text in pages.items()}
+        spec = dict(spec, page=max(pages, key=lambda page: sum(len(figure) ** 2 for figure in figures & printed[page])))
+    page = spec.get("page") or next((row["source_page"] for row in rows if "contains" in spec and norm(spec["contains"]) in norm(row["text"])), None)
+    if "contains" not in spec and not page:
+        page = rows[0]["source_page"]
     chosen = [row for row in rows if row["source_page"] == page] if page else [
         row for row in rows if "contains" in spec and norm(spec["contains"]) in norm(row["text"])][:1]
     assert chosen, spec
@@ -87,7 +99,9 @@ async def main():
     cases = {item["id"]: item for item in json.loads((HERE / "cases.json").read_text(encoding="utf8"))}
     live = {(row["round"], row["case"]): row for row in json.loads((HERE / "recorded/live.json").read_text(encoding="utf8"))}
     rows = []
-    for item in json.loads((HERE / "recorded/model_outputs.json").read_text(encoding="utf8")):
+    for case in json.loads((HERE / "heldout_cases.json").read_text(encoding="utf8")):
+        cases[case["id"]] = case
+    for item in json.loads((HERE / "recorded" / options.recorded).read_text(encoding="utf8"))[slice(*(int(item) if item else None for item in options.slice.split(":")))]:
         case = cases[item["case"]]
         history = []
         for question in case["conversation"]:
