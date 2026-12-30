@@ -28,6 +28,11 @@ logger = logging.getLogger(__name__)
 _gate = threading.BoundedSemaphore(settings.LLM_MAX_CONCURRENCY)
 
 
+# Reasoning models spend the completion limit on hidden reasoning as well; without extra room a hard question
+# uses it up and returns an empty answer. Only tokens actually produced are billed.
+_REASONING_ROOM = 6000
+
+
 class LLMBusyError(RuntimeError):
     """No LLM slot became free within LLM_QUEUE_TIMEOUT_SECONDS."""
 
@@ -211,6 +216,8 @@ class OpenAILLM:
     ) -> dict[str, Any]:
         url = f"{self.base_url}/chat/completions"
         is_gpt_54 = self.model.startswith("gpt-5.4")
+        if is_gpt_54 and settings.OPENAI_REASONING_EFFORT != "none":
+            max_tokens += _REASONING_ROOM
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
@@ -234,6 +241,8 @@ class OpenAILLM:
                 resp.raise_for_status()
                 data = resp.json()
             content = data["choices"][0]["message"]["content"] or ""
+            if data["choices"][0].get("finish_reason") == "length":
+                logger.warning("LLM answer cut by the completion limit (model=%s, empty=%s)", self.model, not content)
             usage = data.get("usage") or {}
             usage = {
                 "prompt_tokens": usage.get("prompt_tokens", _count_message_tokens(messages)),

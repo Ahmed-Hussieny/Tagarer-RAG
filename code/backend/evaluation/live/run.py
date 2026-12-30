@@ -128,7 +128,10 @@ def questions(sets):
 
 
 def summary(rows):
-    lines, answers = [], [row for row in rows if row.get("type") == "answer"]
+    answers = [row for row in rows if row.get("type") == "answer"]
+    done = {(row["model"], row["set"], row["case"]) for row in answers}
+    failed = {(row["model"], row["set"], row["case"]) for row in rows if row.get("type") == "error"} - done
+    lines = [f"no answer because of an error: {model} | {name} | {case}" for model, name, case in sorted(failed)]
     for model in sorted({row["model"] for row in answers}):
         for name in ("regression", "heldout"):
             chosen = [row for row in answers if row["model"] == model and row["set"] == name]

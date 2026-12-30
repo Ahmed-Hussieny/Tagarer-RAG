@@ -175,3 +175,23 @@ class TestOpenAILLM:
         monkeypatch.setattr(httpx.Client, "post", mock_post)
         with pytest.raises(LLMProviderError, match="connection failed"):
             llm.chat([{"role": "user", "content": "hello"}])
+
+
+def test_reasoning_model_gets_room_for_reasoning_beside_the_answer(monkeypatch):
+    """A hard question once spent the whole limit on reasoning and came back empty."""
+    import httpx
+
+    from app.core import llm as module
+
+    sent = []
+
+    def post(_self, url, *, json, headers):
+        sent.append(json)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]},
+                              request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx.Client, "post", post)
+    for effort, model in (("medium", "gpt-5.4-mini"), ("none", "gpt-5.4-mini"), ("medium", "gpt-4o-mini")):
+        monkeypatch.setattr(module.settings, "OPENAI_REASONING_EFFORT", effort)
+        module.OpenAILLM(model=model).chat([{"role": "user", "content": "x"}], max_tokens=2048)
+    assert [p.get("max_completion_tokens", p.get("max_tokens")) for p in sent] == [8048, 2048, 2048]
