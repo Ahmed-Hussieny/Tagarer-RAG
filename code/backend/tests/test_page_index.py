@@ -164,3 +164,39 @@ async def test_unresolved_citation_is_recovered_only_for_supported_figures(index
         assert result["sources"][0]["page"] == 7
     else:
         assert "77,777" not in result["answer"]
+
+
+@pytest.mark.asyncio
+async def test_shared_text_search_is_skipped_only_with_a_current_index(index, monkeypatch):
+    ident = publish("g.txt", "نشرة الصناعة", [(7, "المصانع القائمة 10,966 حتى نهاية مايو 2023")])
+    page_index.build()
+    calls = []
+
+    async def native(**kwargs):
+        calls.append(kwargs.get("shared_lexical", True))
+        return []
+
+    async def generate(**_):
+        return {"answer": "بلغ عدد المصانع القائمة 10,966 [Doc 1]."}
+
+    monkeypatch.setattr(rag, "hybrid_search", native)
+    monkeypatch.setattr(rag, "generate_answer", generate)
+    await rag.rag_query(FACTORIES, user_id="reader")
+    assert calls[0] is False
+    publish("h.txt", "تقرير آخر", [(1, "المصانع القائمة 5")])  # the index is now stale
+    assert ident and not page_index.ready()
+    calls.clear()
+    await rag.rag_query(FACTORIES, user_id="reader")
+    assert calls[0] is True
+
+
+@pytest.mark.asyncio
+async def test_private_only_text_search_never_scans_the_shared_corpus(monkeypatch):
+    from app.core import retrieval
+
+    async def none(_):
+        return []
+
+    monkeypatch.setattr(retrieval, "_own_documents", none)
+    monkeypatch.setattr(retrieval, "async_session", lambda: pytest.fail("no query expected"))
+    assert await retrieval._fts_leg("عدد السعودية", 5, None, "reader", own_only=True) == []

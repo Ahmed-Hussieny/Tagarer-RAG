@@ -224,10 +224,12 @@ async def retrieve(question, rows, report_id, limit, use_local, *, user_id=None)
         event("retrieved", search=query, lane="subquestion_txt", passages=[identify(row) for row in candidates])
         if candidates or report_id or not user_id:
             return candidates
+        from app.core import page_index
         from app.core.retrieval import _hybrid_fts
 
         try:
-            candidates = await _hybrid_fts(query, 8, None, user_id)
+            candidates = await _hybrid_fts(
+                query, 8, None, user_id, **({"own_only": True} if await asyncio.to_thread(page_index.ready) else {}))
         except Exception:
             event("retrieval_degraded", lane="subquestion_native", reason="index_unavailable")
             return []

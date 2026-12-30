@@ -44,6 +44,17 @@ def enabled() -> bool:
     return os.getenv("PAGE_INDEX_RETRIEVAL", "").lower() in {"1", "true"} and path().is_file()
 
 
+def ready() -> bool:
+    """Enabled, present and built from the current publication."""
+    if not enabled() or not library.DEFAULT.is_file():
+        return False
+    try:
+        with library.database() as db:
+            return _open(db) is not None
+    except (sqlite3.Error, OSError):
+        return False
+
+
 @lru_cache(maxsize=200_000)
 def stem(word: str) -> str:
     """Strip the article and one common inflection. Never touches digits."""

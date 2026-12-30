@@ -790,11 +790,14 @@ async def investigate(p, language, user_id, report_id):
         projection=await asyncio.to_thread(table_research.projections,p.question,language,report_id)
         if projection:return projection
     if not report_id and (len(chosen) < len(p.metrics) or any(len(v) < len(p.years) for v in chosen.values())):
+        from app.core import page_index
         from app.core.retrieval import _fts_leg
         from app.core.report_library import PAGE, END
 
+        # The shared corpus was scanned above; with a page index only private uploads remain.
+        scope = {"own_only": True} if await asyncio.to_thread(page_index.ready) else {}
         for metric in p.metrics:
-            rows = await _fts_leg(metric.aliases[0], 40, None, user_id)
+            rows = await _fts_leg(metric.aliases[0], 40, None, user_id, **scope)
             for row in rows:
                 checked.add(row["document_id"])
                 # A chunk index is not a page. Only use explicitly delimited pages.

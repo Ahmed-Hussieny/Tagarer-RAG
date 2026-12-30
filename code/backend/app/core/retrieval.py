@@ -316,6 +316,16 @@ async def _vector_leg(
         raise
 
 
+async def _own_documents(user_id: str | None) -> list[str]:
+    if not user_id:
+        return []
+    async with async_session() as session:
+        rows = (await session.execute(sa.text(
+            "SELECT id FROM documents WHERE user_id = :user_id AND is_shared IS NOT TRUE AND status = 'indexed'"
+        ), {"user_id": user_id})).all()
+    return [row.id for row in rows]
+
+
 async def _fts_leg(
     query: str,
     top_k: int,
@@ -323,13 +333,23 @@ async def _fts_leg(
     user_id: str | None = None,
     *,
     strict: bool = False,
+    own_only: bool = False,
 ) -> list[dict]:
-    """Lexical recall via Postgres full-text search with ts_rank scoring."""
+    """Lexical recall via Postgres full-text search with ts_rank scoring.
+
+    own_only searches just the caller's private uploads. Ranking common words over the
+    whole shared corpus reads most of the table (22-34 s on production), and the page
+    index already covers that corpus.
+    """
     start = time.time()
     try:
+        own = await _own_documents(user_id) if own_only else []
+        if own_only and not own:
+            return []
+        scope = "AND chunks.document_id = ANY(CAST(:doc_ids AS text[]))" if own_only else ""
         async with async_session() as session:
             sql = sa.text(
-                """
+                f"""
                 SELECT chunks.document_id, docs.original_filename AS document_name,
                        docs.filename AS stored_filename,
                        first_chunk.text AS title_text,
@@ -347,6 +367,7 @@ async def _fts_leg(
                   AND docs.status = 'indexed'
                   AND chunks.text_tsv @@ websearch_to_tsquery('simple', :q)
                   AND (CAST(:lang AS text) IS NULL OR chunks.language = :lang)
+                  {scope}
                 ORDER BY score DESC
                 LIMIT :k
                 """
@@ -356,7 +377,8 @@ async def _fts_leg(
                     sql,
                     # websearch_to_tsquery never raises on raw user input (punctuation,
                     # quotes, operators); 'simple' matches the stored text_tsv column.
-                    {"q": query, "lang": lang_filter, "user_id": user_id, "k": top_k},
+                    {"q": query, "lang": lang_filter, "user_id": user_id, "k": top_k,
+                     **({"doc_ids": own} if own_only else {})},
                 )
             ).all()
         results = [_result_row_to_dict(r) for r in rows]
@@ -372,8 +394,8 @@ async def _fts_leg(
         return []
 
 
-async def _hybrid_fts(query, top_k, lang_filter, user_id):
-    rows = await _fts_leg(query, top_k, lang_filter, user_id, strict=True)
+async def _hybrid_fts(query, top_k, lang_filter, user_id, **scope):
+    rows = await _fts_leg(query, top_k, lang_filter, user_id, strict=True, **scope)
     if rows:
         return rows
     # The simple configuration ANDs conversational words. On a miss, give the
@@ -387,7 +409,7 @@ async def _hybrid_fts(query, top_k, lang_filter, user_id):
         if re.search(r"[ء-ي]", term):
             variants.append("ال" + term)
     alternative = " OR ".join(variants)
-    return await _fts_leg(alternative, top_k, lang_filter, user_id, strict=True)
+    return await _fts_leg(alternative, top_k, lang_filter, user_id, strict=True, **scope)
 
 
 async def search_documents(
@@ -423,13 +445,19 @@ async def hybrid_search(
     lang: str = "auto",
     entity: str | None = None,
     user_id: str | None = None,
+    *,
+    shared_lexical: bool = True,
 ) -> list[dict]:
     """Real hybrid search: pgvector KNN + Postgres FTS, fused via RRF.
 
     The previous Qdrant-based hybrid never functioned (no sparse vector was
     configured and the FTS call passed raw text to query_points); this one
     actually runs both legs against Postgres.
+
+    shared_lexical=False limits the text leg to private uploads, for callers that
+    search the shared library through the page index. The vector leg is unchanged.
     """
+    scope = {} if shared_lexical else {"own_only": True}
     start_time = time.time()
 
     if not query:
@@ -445,13 +473,13 @@ async def hybrid_search(
         query_vector = await asyncio.to_thread(generate_embedding, query)
     except Exception as exc:
         logger.warning("Embedding unavailable for hybrid search (%s)", type(exc).__name__)
-        rows = await _hybrid_fts(query, top_k, search_lang, user_id)
+        rows = await _hybrid_fts(query, top_k, search_lang, user_id, **scope)
         peak = max((row["score"] for row in rows), default=0.0)
         return [{**row, "retrieval_score": row["score"] / peak if peak else 0.0} for row in rows]
 
     # Run both legs concurrently on separate connections
     vector_task = asyncio.create_task(_vector_leg(query_vector, top_k * 2, search_lang, entity, user_id))
-    fts_task = asyncio.create_task(_hybrid_fts(query, top_k * 2, search_lang, user_id))
+    fts_task = asyncio.create_task(_hybrid_fts(query, top_k * 2, search_lang, user_id, **scope))
     summary_task = asyncio.create_task(_summary_leg(query, max(top_k, 8), user_id))
     # Summaries nominate reports; vector search then selects original source chunks.
     summary_candidates = await summary_task

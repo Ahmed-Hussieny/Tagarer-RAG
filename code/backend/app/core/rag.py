@@ -1465,6 +1465,8 @@ async def rag_query(
     analysis_request = research_flow.analytical(query) or research_flow.needs_synthesis(query)
     research_flow.event("route", intent="study" if study_request else "analysis" if analysis_request else "general")
     facets = [] if study_request else plan_research(search_query)
+    page_index_ready = bool(user_id) and await asyncio.to_thread(page_index.ready)
+    native_scope = {"shared_lexical": False} if page_index_ready else {}
     if use_hyde:
         hyde_doc = await hyde_generate(search_query, model=model)
         if hyde_doc:
@@ -1478,8 +1480,8 @@ async def rag_query(
     elif use_hybrid:
         try:
             results = await hybrid_search(query=search_query, top_k=top_k,
-                                          lang="auto" if analysis_request or page_index.enabled() else language,
-                                          user_id=user_id)
+                                          lang="auto" if analysis_request or page_index_ready else language,
+                                          user_id=user_id, **native_scope)
         except Exception:
             if not (user_id and library.DEFAULT.is_file()):
                 raise
@@ -1551,7 +1553,7 @@ async def rag_query(
         alternative = " ".join(library.keywords(search_query))
         # The page index already covers this second, near-identical search of the shared library.
         if (alternative and alternative != search_query and use_hybrid and not report_id
-                and not (results and page_index.enabled())):
+                and not (results and page_index_ready)):
             # One additional native retrieval, using the same visibility rules.
             try:
                 retry = await hybrid_search(query=alternative, top_k=min(top_k, 8), lang="auto", user_id=user_id)
@@ -1567,7 +1569,7 @@ async def rag_query(
             return verified_retry if verified_retry.get("sources") else deferred or verified_retry
     page_rows = []
     indexed_pages = False
-    if user_id and page_index.enabled():
+    if page_index_ready:
         try:
             page_rows = await asyncio.to_thread(page_index.search, search_query, report_id, max(top_k, 10))
         except (sqlite3.DatabaseError, FileNotFoundError):
