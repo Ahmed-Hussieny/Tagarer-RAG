@@ -118,3 +118,25 @@ def test_figures_with_the_same_restriction_share_one_note():
     page = _ctx("معدل تضخم أسعار الجملة 2024: 3.7 ثم 3.3")
     notes = _check("التضخم 3.7% و3.3% في 2024 [Doc 1].", "التضخم 2024؟", [page])[1]
     assert notes == ["الأرقام 3.7 و3.3 في المصدر عن أسعار الجملة، وليس أسعار المستهلك."] or notes == ["الأرقام 3.3 و3.7 في المصدر عن أسعار الجملة، وليس أسعار المستهلك."]
+
+
+REGIONS = "ما أكثر خمس مناطق إدارية من حيث عدد السكان؟"
+
+
+def test_city_inside_a_ranked_list_of_regions_is_flagged():
+    page = _ctx("الرياض 8,591,748 مكة (8.0 مليون) الشرقية (5.1 مليون) المدينة (2.1 مليون) جدة 3,712,917")
+    top = "• الرياض: 8,591,748 [Doc 1].\n• مكة: 8.0 مليون [Doc 1].\n• المدينة: 2.1 مليون [Doc 1]."
+    assert _check(top, REGIONS, [page])[1] == []
+    notes = _check(top + "\n• جدة: 3,712,917 [Doc 1].", REGIONS, [page])[1]
+    assert len(notes) == 1 and "3,712,917" in notes[0]
+    assert _check(top + "\n• جدة: 3,712,917 [Doc 1].", "اذكر سكان المدن", [page])[1] == []
+
+
+def test_plain_inflation_question_prefers_consumer_prices():
+    def score(question, text):
+        query = page_index.Query(question)
+        return page_index._score(query, [(1.0, 1)] * len(query.units), page_index.tokens(text), [], set(), False)[0]
+    wholesale = "معدل تضخم الرقم القياسي لأسعار الجملة 2024 نسبة 3.3 و1.6"
+    trade = "معدل التضخم في تجارة الجملة والتجزئة 2024 نسبة 3.3 و1.6"
+    assert score("معدل التضخم 2024؟", wholesale) < score("معدل التضخم 2024؟", trade)
+    assert not page_index.Query("تضخم أسعار الجملة 2024").consumer_prices

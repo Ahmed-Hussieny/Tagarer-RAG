@@ -180,7 +180,30 @@ def scope_notes(claim: str, figures: list[str], setting: str, passages: list[tup
     return notes
 
 
+_RANKING = re.compile(r"(?<!\w)(?:اكثر|اعلي|اكبر|ترتيب|most|highest|largest|top)(?!\w)")
+
+
+def unordered(question: str, items: list[str]) -> str:
+    """The first item larger than the one above it in a "top N" list: often a different kind of thing."""
+    if len(items) < 3 or not _RANKING.search(_plain(question)):
+        return ""
+    values = []
+    for item in items:
+        text = re.sub(r"(?<!\d)(?:19|20)\d{2}(?!\d)", " ", item)
+        amount = next(((value * scale, format(value, "f")) for value, scale, _currency in amounts(text) if value), None)
+        plain = re.search(r"\d{1,3}(?:[,٬]\d{3})+|\d+(?:[.٫]\d+)?", text)
+        if amount is None and plain:
+            amount = (_decimal(re.sub(r"[,٬]", "", plain[0]).replace("٫", ".")), plain[0])
+        if amount is None or amount[0] is None:
+            return ""
+        values.append(amount)
+    return next((below[1] for above, below in zip(values, values[1:]) if below[0] > above[0]), "")
+
+
 _NOTE_TEXT = {
+    "order": ("القائمة ليست مرتبة تنازليًا عند {}، وقد تضم عنصرًا من نوع مختلف عن المطلوب.",
+              "The list is not in descending order at {}. An item may not be the kind of thing asked for, such as a city in a list of regions; "
+              "remove it, and say if fewer items than requested are available."),
     "recorded": ("المصدر يذكر {} كقيمة مسجّلة، وليست متوقعة.", "The source reports {} as recorded, not as a forecast."),
     "quarter": ("{} في المصدر عن {quarter} فقط، وليس عن السنة كاملة.", "In the source, {} covers {quarter} only, not the full year."),
     "wholesale": ("{} في المصدر عن أسعار الجملة، وليس أسعار المستهلك.", "In the source, {} refers to wholesale prices, not consumer prices."),
@@ -199,7 +222,7 @@ def describe(notes: list[tuple[str, str]], language: str) -> list[str]:
         kind, _, quarter = name.partition(":")
         ar = language == "ar"
         listed = (" و" if ar else " and ").join(filter(None, [("، " if ar else ", ").join(figures[:-1]), figures[-1]]))
-        if ar and kind != "recorded":
+        if ar and kind not in {"recorded", "order"}:
             listed = ("الرقم " if len(figures) == 1 else "الأرقام ") + listed
         lines.append(_NOTE_TEXT[kind][0 if ar else 1].format(
             listed, quarter=f"الربع {quarter.replace('الاول', 'الأول')}" if ar else quarter if quarter.startswith("q") else f"the {quarter} quarter"))

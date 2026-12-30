@@ -723,6 +723,11 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
         if claim.rstrip().endswith((":", "：")):
             heading, heading_years = claim, named or heading_years
         last_years = named or last_years
+    if notes is not None:
+        larger = figure_check.unordered(query, [_CITATION_GROUP.sub("", claim.text) for claim in claims
+                                                if claim.supported and claim.figures and re.match(r"\s*(?:[•\-*]|\d{1,2}[.)])\s", claim.text)])
+        if larger:
+            notes.append(("order", larger))
     return claims
 
 

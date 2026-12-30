@@ -176,6 +176,8 @@ FILLER = frozenset(stem(word) for word in norm("""
 what was were is are the a an of in on at for to and or by from with how many much which did does do that this their its
 according latest report reports find give me tell number value between during as
 """).split())
+# "Inflation" alone means consumer prices; wholesale tables use the same words.
+_INFLATION, _WHOLESALE, _CONSUMER = (stem(word) for word in ("التضخم", "الجملة", "المستهلك"))
 _ORDINALS = (("first", "الاول"), ("second", "الثاني"), ("third", "الثالث"), ("fourth", "الرابع"))
 _QUARTER_WORD = re.compile(r"(?<!\w)q([1-4])(?!\w)")
 _LATEST = re.compile(r"احدث|اخر |الاخيره|latest|most recent")
@@ -186,7 +188,7 @@ _ISSUERS = re.compile(
 _POOL = 260
 _WEAK = 0.35  # share of pages above which a term cannot nominate on its own
 # Reranking weights. A sweep on the development questions showed no sensitive weight.
-_W = {"title": 0.8, "window": 0.9, "adjacent": 0.35, "year_body": 0.35, "year_title": 0.3, "no_number": 0.4}
+_W = {"title": 0.8, "window": 0.9, "adjacent": 0.35, "year_body": 0.35, "year_title": 0.3, "no_number": 0.4, "wholesale": 0.6}
 # Multi-country aggregates are common words here, yet a national figure never answers them.
 _AGGREGATE = {tuple(tokens(name)) for name in ("gcc", "مجلس التعاون", "world", "العالم")}
 
@@ -221,6 +223,7 @@ class Query:
         words = tokens(text)
         plain = text.replace("ة", "ه")
         self.years = tuple(dict.fromkeys(_YEAR.findall(text)))
+        self.consumer_prices = bool({_INFLATION, "inflation"} & set(words)) and not {_WHOLESALE, "wholesale"} & set(words)
         self.latest = bool(_LATEST.search(plain))
         self.numeric = bool(self.years or _NUMERIC_ASK.search(plain))
         self.units: list[tuple[tuple[str, ...], ...]] = []
@@ -327,6 +330,14 @@ def _score(query, weights, words, title_words, title_years, issuer) -> tuple[flo
         score += _W["year_body"] * in_body + (_W["year_title"] if in_title else 0)
         if not in_body and not in_title:
             score -= 0.5
+    if query.consumer_prices:
+        # "أسعار الجملة" / "لأسعار الجملة", but not "تجارة الجملة".
+        priced = [after for before, after in zip(words, words[1:]) if before.endswith("اسعار")]
+        wholesale = priced.count(_WHOLESALE) > priced.count(_CONSUMER)
+    else:
+        wholesale = False
+    if wholesale:
+        score -= _W["wholesale"]
     if query.numeric and sum(word[0].isdigit() and not _YEAR.fullmatch(word) for word in words) < 2:
         score -= _W["no_number"]
     if query.latest and title_years:
