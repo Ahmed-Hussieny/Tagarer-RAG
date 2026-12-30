@@ -298,3 +298,59 @@ async def test_voice_upstream_failure_is_not_charged(api, monkeypatch):
         r = await client.post("/api/v1/voice/transcribe", files=_audio())
     assert r.status_code == 502
     deduct.assert_not_awaited()
+
+
+# --- replies that only ask which file is meant, or say it was not found ----
+
+
+async def _summary_turn(own):
+    from app.core import rag
+
+    with (
+        patch.object(rag, "find_own_documents", new=AsyncMock(return_value=own)),
+        patch.object(rag, "find_documents_by_title", new=AsyncMock(return_value=own)),
+        patch.object(rag.library, "report_ids", return_value=[]),
+        patch.object(rag.library, "is_report", return_value=False),
+        patch.object(rag, "get_document_chunks", new=AsyncMock(side_effect=lambda key, user_id: [{"text": key}])),
+        patch.object(rag, "_summary_result",
+                     new=AsyncMock(return_value={
+                         "answer": "s", "all_contexts": [], "model": "m", "language": "ar", "usage": {},
+                         "sources": [{"document_id": "a", "chunk_index": 0, "snippet": ""}]})),
+    ):
+        return await rag.rag_query("لخص قصة يوسف من ملفاتي", user_id="u1")
+
+
+def _file(key):
+    return {"document_id": key, "document_name": f"{key}.pdf", "document_title": "قصة يوسف",
+            "status": "indexed", "language": "ar", "hits": 2}
+
+
+@pytest.mark.parametrize("files, free", [([], True), (["a", "b"], True), (["a"], False)])
+@pytest.mark.parametrize("route, module, body, price", [
+    ("/api/v1/chat/ask", "chat", {"message": "x"}, "CREDIT_COST_PER_CHAT"),
+    ("/api/v1/qa/ask", "qa", {"query": "سؤال"}, "CREDIT_COST_PER_QUERY"),
+])
+async def test_only_a_completed_summary_is_charged(api, files, free, route, module, body, price):
+    client, _ = api
+    result = await _summary_turn([_file(key) for key in files])
+    deduct = AsyncMock(return_value=(True, None, {"balance_after": 4.0}))
+    log = AsyncMock()
+    with (
+        patch("app.api.chat.precheck_query_credits", new=AsyncMock(return_value=None)),
+        patch("app.api.chat.get_history", return_value=[]),
+        patch("app.api.chat.append_message"),
+        patch("app.api.qa.generate_embedding", return_value=[0.1]),
+        patch("app.api.qa.get_cached", return_value=None),
+        patch("app.api.qa.set_cached"),
+        patch(f"app.api.{module}.rag_query", new=AsyncMock(return_value=result)),
+        patch(f"app.api.{module}.deduct_query_credits", new=deduct),
+        patch(f"app.api.{module}.log_query", new=log),
+        patch.object(credit_usage, "get_balance", new=AsyncMock(return_value=5.0)),
+    ):
+        r = await client.post(route, json=body)
+    assert r.status_code == 200, r.text
+    expected = 0 if free else getattr(settings, price)
+    assert deduct.await_count == (0 if free else 1)
+    assert r.json()["credit_cost"] == log.await_args.kwargs["cost"] == expected
+    assert r.json()["balance_after"] == (5.0 if free else 4.0)
+    assert "_free" not in r.json()

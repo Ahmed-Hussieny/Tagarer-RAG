@@ -80,7 +80,7 @@ async def _chat(turns, own, texts):
         return [{"text": texts[key]}]
 
     async def summary(_query, _chunks, document, *_rest):
-        return {"answer": f"SUMMARY {document['document_id']}"}
+        return {"answer": f"SUMMARY {document['document_id']}", "sources": [document]}
 
     with patch.object(rag, "find_own_documents", AsyncMock(return_value=own)), \
             patch.object(rag, "find_documents_by_title", AsyncMock(return_value=[dict(item) for item in own])), \

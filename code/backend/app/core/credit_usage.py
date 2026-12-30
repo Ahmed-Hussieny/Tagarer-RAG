@@ -117,6 +117,14 @@ async def precheck_query_credits(user_id: str, cost: float, db: AsyncSession) ->
     return None
 
 
+async def charge_answer(result: dict, user_id: str, cost: float, db: AsyncSession, *, charge,
+                        action: str, description: str) -> tuple[float, bool, str | None, dict]:
+    """Charge for an answer unless the pipeline marked it free. Returns (cost, success, error, metadata)."""
+    if result.pop("_free", False):
+        return 0.0, True, None, {"balance_after": await get_balance(user_id, db)}
+    return cost, *await charge(user_id=user_id, cost=cost, db=db, action=action, description=description)
+
+
 async def deduct_query_credits(
     user_id: str,
     cost: float,

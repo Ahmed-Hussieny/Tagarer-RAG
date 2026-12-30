@@ -1535,7 +1535,7 @@ async def rag_query(
     if SUMMARY_INTENT_RE.search(query) and not study_request:
         research_flow.event("route", intent="named_report_summary")
         title_query = _summary_title_from_request(query, history=history)
-        return await _summarize_named_document(
+        result = await _summarize_named_document(
             query=query,
             title_query=title_query,
             model=model,
@@ -1543,6 +1543,9 @@ async def rag_query(
             language=language,
             choice=choice[1:] if choice else None,
         )
+        # A completed summary always cites its file. Without one, the reply only asks which
+        # file is meant or says it was not found: no model ran, so the user is not charged.
+        return result if result["sources"] else {**result, "_free": True}
 
     # A specialized extractor can contribute a verified answer or defer to search.
     deferred = None

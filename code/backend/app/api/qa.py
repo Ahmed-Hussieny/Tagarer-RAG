@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import ClaimsUser, get_current_user
 from app.core.config import settings
-from app.core.credit_usage import deduct_query_credits
+from app.core.credit_usage import charge_answer, deduct_query_credits
 from app.core.database import get_db
 from app.core.embeddings import generate_embedding
 from app.core.llm import LLMBusyError
@@ -150,10 +150,12 @@ async def ask(
 
     # 2. Deduct credits after successful RAG (deduction commits itself)
     description = f"Q&A query: {body.query[:80]}..."
-    success, error, meta = await deduct_query_credits(
-        user_id=current_user.id,
-        cost=settings.CREDIT_COST_PER_QUERY,
-        db=db,
+    cost, success, error, meta = await charge_answer(
+        result,
+        current_user.id,
+        settings.CREDIT_COST_PER_QUERY,
+        db,
+        charge=deduct_query_credits,
         action="qa",
         description=description,
     )
@@ -164,7 +166,7 @@ async def ask(
         )
 
     # 3. Augment response with credit + confidence info
-    result["credit_cost"] = settings.CREDIT_COST_PER_QUERY
+    result["credit_cost"] = cost
     result["balance_after"] = meta.get("balance_after", 0.0)
     result["cache_hit"] = cache_hit
     if meta.get("warning"):
@@ -187,7 +189,7 @@ async def ask(
         confidence_score=result.get("confidence"),
         latency_ms=int((time.time() - start) * 1000),
         tokens_used=result.get("usage", {}).get("total_tokens"),
-        cost=settings.CREDIT_COST_PER_QUERY,
+        cost=cost,
         model_used=result.get("model"),
         cache_hit=cache_hit,
     )

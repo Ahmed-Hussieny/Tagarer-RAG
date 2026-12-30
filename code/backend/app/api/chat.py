@@ -27,7 +27,7 @@ from app.core.chat_session import (
     set_catalog_offset,
 )
 from app.core.config import settings
-from app.core.credit_usage import deduct_query_credits, precheck_query_credits
+from app.core.credit_usage import charge_answer, deduct_query_credits, precheck_query_credits
 from app.core.database import get_db
 from app.core.llm import LLMBusyError, LLMProviderError
 from app.core.query_log import log_query
@@ -158,10 +158,12 @@ async def ask(
             refs.add(selected)
         if refs and not await asyncio.to_thread(library.visible, refs):
             raise HTTPException(409, "Report no longer available")
-    success, error, meta = await deduct_query_credits(
-        user_id=current_user.id,
-        cost=settings.CREDIT_COST_PER_CHAT,
-        db=db,
+    cost, success, error, meta = await charge_answer(
+        result,
+        current_user.id,
+        settings.CREDIT_COST_PER_CHAT,
+        db,
+        charge=deduct_query_credits,
         action="chat",
         description=f"Chat: {payload.message[:80]}...",
     )
@@ -187,7 +189,7 @@ async def ask(
         response_text=answer,
         sources=result.get("sources", []),
         confidence_score=confidence,
-        cost=settings.CREDIT_COST_PER_CHAT,
+        cost=cost,
         model_used=result.get("model"),
         cache_hit=False,
     )
@@ -200,6 +202,6 @@ async def ask(
         "confidence": confidence,
         "needs_human": handoff,
         "model": result.get("model"),
-        "credit_cost": settings.CREDIT_COST_PER_CHAT,
+        "credit_cost": cost,
         "balance_after": meta.get("balance_after", 0.0),
     }
