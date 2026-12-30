@@ -27,6 +27,7 @@ from app.core.report_library import norm as normalize_report_text
 from app.core.research import different_period_lengths, plan_research, select_evidence
 from app.core.retrieval import (
     find_documents_by_title,
+    find_own_documents,
     get_document_chunks,
     hybrid_search,
     list_shared_reports,
@@ -652,7 +653,7 @@ SUMMARIZE_PROMPT = (
 )
 
 SUMMARY_INTENT_RE = re.compile(
-    r"(?:لخّ?ص(?:لي|ه|ها|هم)?|تلخيص|ملخّ?ص|اعمل\s+(?:لي\s+)?ملخّ?ص|"
+    r"(?:(?<![\u0600-\u06ff])[تنيأا]?لخّ?ص(?:\s?لي|ه|ها|هم)?|لخّ?ص(?:لي|ه|ها|هم)?|تلخيص|ملخّ?ص|اعمل\s+(?:لي\s+)?ملخّ?ص|"
     r"summari[sz]e|summary|give\s+me\s+an?\s+overview)",
     re.IGNORECASE,
 )
@@ -731,10 +732,15 @@ SOCIAL_TURNS = (
      "على الرحب والسعة!", "You’re welcome!"),
 )
 SUMMARY_FILLER_RE = re.compile(
-    r"\b(?:please|the|this|that|document|report|for me|of|briefly|in detail)\b|"
-    r"(?<![\u0600-\u06ff])(?:من فضلك|لو سمحت|ممكن|هذا|هذه|ده|دي|لي|عن|التقرير|تقرير|الملف|ملف|السنوي|سنوي|لعام|عام|باختصار|بالتفصيل|تعرف|تساعدني|تقدر|ايه|إيه|فيه)(?![\u0600-\u06ff])",
+    r"\b(?:please|the|this|that|document|report|for me|of|my|own|files?|documents|uploads?|uploaded|i|from|in|briefly|in detail)\b|"
+    r"(?<![\u0621-\u06ff])(?:من فضلك|لو سمحت|ممكن|هذا|هذه|ده|دي|لي|عن|التقرير|تقرير|الملف|ملف|السنوي|سنوي|لعام|عام|باختصار|بالتفصيل|تعرف|تساعدني|تقدر|تستطيع|هل|ايه|إيه|فيه|من|في|"
+    r"ملفاتي|ملفي|الملفات|اللي|الذي|رفعته|رفعتها|رفعت|المرفوع)(?![\u0621-\u06ff])",
     re.IGNORECASE,
 )
+# The user points at private uploads rather than at the shared library.
+OWN_FILES_RE = re.compile(
+    r"(?<![\u0621-\u06ff])(?:ملفاتي|ملفي|رفعته|رفعتها|رفعت|المرفوع)(?![\u0621-\u06ff])|"
+    r"\bmy (?:own )?(?:files?|documents?|uploads?)\b|\bI uploaded\b", re.IGNORECASE)
 MAX_SUMMARY_BATCH_TOKENS = 15000
 
 
@@ -837,10 +843,10 @@ def _is_report_catalog_continuation(query: str) -> bool:
 def _title_match_score(requested_title: str, document_title: str) -> float:
     """Token overlap score used to avoid choosing an unrelated report."""
     def tokens(value: str) -> set[str]:
-        found = set(re.findall(r"[\w\u0600-\u06ff]+", normalize_report_text(value)))
+        found = set(re.findall(r"[\w\u0600-\u06ff]+", normalize_report_text(value).replace("ة", "ه")))
         return {
             token for token in found
-            if token not in {"the", "and", "of", "for", "التقرير", "تقرير", "السنوي", "سنوي", "الهيئة", "هيئة"}
+            if token not in {"the", "and", "of", "for", "التقرير", "تقرير", "السنوي", "سنوي", "الهيئه", "هيئه"}
         }
 
     requested, available = tokens(requested_title), tokens(document_title)
@@ -991,6 +997,20 @@ async def _summarize_named_document(
     language: str,
 ) -> dict[str, Any]:
     """Resolve a named report and summarize its complete ordered chunk set."""
+    own_only = bool(OWN_FILES_RE.search(query))
+    terms = [term for term in dict.fromkeys(re.findall(r"[\w\u0600-\u06ff]+", normalize_report_text(title_query)))
+             if len(term) > 1]
+    try:
+        own = await find_own_documents(user_id, terms) if user_id else []
+    except Exception as exc:
+        logger.warning("Private document lookup failed: %s", type(exc).__name__)
+        own = []
+    ready = [item for item in own if item["status"] == "indexed"]
+    if own_only and not title_query and len(ready) == 1:
+        title_query = ready[0]["document_title"]
+        ready[0]["hits"], terms = 1, ["selected"]
+    if own_only and not title_query and own:
+        return _own_files_reply(own, language, model)
     if not title_query:
         return {
             "answer": (
@@ -1001,7 +1021,11 @@ async def _summarize_named_document(
         }
 
     candidates = await find_documents_by_title(title_query, user_id=user_id)
-    candidates = [*candidates, *await asyncio.to_thread(library.report_ids, title_query)]
+    if own_only:
+        private = {item["document_id"] for item in own}
+        candidates = [item for item in candidates if item["document_id"] in private]
+    else:
+        candidates = [*candidates, *await asyncio.to_thread(library.report_ids, title_query)]
     ranked = sorted(
         (
             (
@@ -1017,11 +1041,23 @@ async def _summarize_named_document(
         reverse=True,
     )
     ranked = [pair for pair in ranked if pair[0] >= 0.45]
+    if not ranked and terms:
+        # No title match: a private upload may still be about the subject.
+        # Without "my files", every word must appear, and one word is not enough to assume it.
+        need = max(1, round(0.6 * len(terms[:8]))) if own_only else max(2, len(terms[:8]))
+        about = [item for item in ready if item["hits"] >= need]
+        ranked = [(item["hits"] / len(terms[:8]), item) for item in about if item["hits"] == about[0]["hits"]]
+    if not ranked and own_only:
+        return _own_files_reply(own, language, model)
     if not ranked:
         return {
             "answer": (
-                "لم أجد تقريرًا بهذا الاسم. هل يمكنك كتابة عنوانه كما يظهر في قائمة الملفات؟"
-                if language == "ar" else "I couldn’t find a report by that name. Can you share its title as listed?"
+                f"لم أجد «{title_query}» في مكتبة التقارير ولا في ملفاتك. أنا متخصص في التقارير والإحصاءات، "
+                "ويمكنني تلخيص تقرير من المكتبة أو ملف ترفعه. إن كنت تقصد تقريرًا محددًا، فاكتب عنوانه كما يظهر في القائمة."
+                if language == "ar" else
+                f"I found nothing titled “{title_query}” in the report library or your files. I work with reports and "
+                "statistics, and can summarize a library report or a file you upload. If you mean a specific report, "
+                "share its title as listed."
             ),
             "sources": [], "all_contexts": [], "model": model, "language": language, "usage": {},
         }
@@ -1051,6 +1087,29 @@ async def _summarize_named_document(
         }
 
     return await _summary_result(query, chunks, document, best_score, model, language)
+
+
+def _own_files_reply(own: list[dict], language: str, model: str | None) -> dict[str, Any]:
+    """Say what is available among the caller's uploads, including files not ready yet."""
+    ar = language == "ar"
+    ready = [item["document_title"] for item in own if item["status"] == "indexed"]
+    waiting = [item["document_name"] for item in own if item["status"] in {"pending", "processing"}]
+    failed = [item["document_name"] for item in own if item["status"] == "failed"]
+    lines = []
+    if ready:
+        lines.append(("لم أحدّد الملف المطلوب. ملفاتك الجاهزة:" if ar
+                      else "I could not tell which file you mean. Your ready files:"))
+        lines.extend(f"• {title}" for title in ready[:8])
+    if waiting:
+        lines.append(("ملفات ما زالت قيد المعالجة: " if ar else "Still being processed: ") + "، ".join(waiting[:5]))
+    if failed:
+        lines.append(("ملفات تعذّرت معالجتها، أعد رفعها: " if ar
+                      else "Could not be processed, please upload again: ") + "، ".join(failed[:5]))
+    if not lines:
+        lines.append("لا توجد ملفات مرفوعة في حسابك. ارفع الملف أولًا ثم اطلب تلخيصه." if ar
+                     else "Your account has no uploaded files. Upload the file first, then ask for its summary.")
+    return {"answer": "\n".join(lines), "sources": [], "all_contexts": [], "model": model,
+            "language": language, "usage": {}}
 
 
 async def _summary_result(query, chunks, document, best_score, model, language):

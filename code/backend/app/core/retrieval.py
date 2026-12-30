@@ -88,6 +88,47 @@ def _result_row_to_dict(row) -> dict:
     }
 
 
+# Vowel marks and tatweel, removed before matching: يُوسُف is found by يوسف.
+_MARKS = "".join(map(chr, [0x640, 0x670, *range(0x64B, 0x660)]))
+
+
+def _like(term: str) -> str:
+    """ILIKE pattern that ignores common Arabic spelling variants (قصه/قصة, احصاء/إحصاء)."""
+    literal = re.sub(r"([\\%_])", r"\\\1", term)
+    literal = re.sub("^([وفبك]?(?:ال|لل)?)[اأإآٱ](?!ل)", r"\1_", literal)
+    return "%" + re.sub("[ةهىي]$", "_", literal) + "%"
+
+
+async def find_own_documents(user_id: str | None, terms: list[str]) -> list[dict]:
+    """The caller's private uploads, with how many of the terms each one mentions anywhere."""
+    if not user_id:
+        return []
+    terms = terms[:8]
+    params: dict[str, object] = {"user_id": user_id, "marks": _MARKS}
+    params.update({f"term_{index}": _like(term) for index, term in enumerate(terms)})
+    hits = " + ".join(
+        f"COALESCE(MAX(CASE WHEN docs.original_filename ILIKE :term_{index} "
+        f"OR translate(chunks.text, :marks, '') ILIKE :term_{index} THEN 1 ELSE 0 END), 0)"
+        for index in range(len(terms))
+    ) or "0"
+    sql = sa.text(f"""
+        SELECT docs.id, docs.original_filename AS document_name, docs.status::text AS status,
+               docs.language, ({hits}) AS hits,
+               MAX(CASE WHEN chunks.chunk_index = 0 THEN chunks.text END) AS title_text
+        FROM documents AS docs LEFT JOIN document_chunks AS chunks ON chunks.document_id = docs.id
+        WHERE docs.user_id = :user_id AND docs.is_shared IS NOT TRUE
+        GROUP BY docs.id, docs.original_filename, docs.status, docs.language, docs.created_at
+        ORDER BY hits DESC, docs.created_at DESC LIMIT 20
+    """)
+    if not terms:
+        params.pop("marks")
+    async with async_session() as session:
+        rows = (await session.execute(sql, params)).all()
+    return [{"document_id": row.id, "document_name": row.document_name, "status": str(row.status).lower(),
+             "document_title": _title_from_text(row.title_text) or row.document_name,
+             "language": row.language or "", "hits": int(row.hits)} for row in rows]
+
+
 async def find_documents_by_title(query: str, user_id: str | None, limit: int = 20) -> list[dict]:
     """Find accessible indexed documents whose title contains query terms.
 
@@ -108,7 +149,7 @@ async def find_documents_by_title(query: str, user_id: str | None, limit: int = 
     params: dict[str, object] = {"user_id": user_id, "limit": limit}
     for index, term in enumerate(terms[:12]):
         key = f"term_{index}"
-        params[key] = f"%{term}%"
+        params[key] = _like(term)
         conditions.append(
             f"(docs.original_filename ILIKE :{key} OR docs.filename ILIKE :{key} "
             f"OR COALESCE(docs.summary, '') ILIKE :{key} OR EXISTS ("
