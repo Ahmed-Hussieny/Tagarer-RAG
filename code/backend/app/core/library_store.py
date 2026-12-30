@@ -207,6 +207,32 @@ def research_passages(
     return matches
 
 
+_QUESTION_FILLERS = frozenset(
+    "بلغ بلغت بلغته قيمة قيمه نسبة نسبه احسب مثل حسب وفقا قارن تقدم اذكر بين طلب مقارنة "
+    "مقارنة compare please change calculate according between give amount figure value rate".split()
+)
+
+
+def recovery_passages(question, scope=None, limit=8):
+    """Bounded lexical retry for missed evidence. Keep hard scope and prefer page-level matches."""
+    normalized = norm(question)
+    normalized = re.sub(r"\b(?:و|ب|ل)ال(?=\w)", "ال", normalized)
+    quoted = re.findall(r'[«"]([^»"]+)[»"]', normalized)
+    keys = [key for key in keywords(normalized) if key not in _QUESTION_FILLERS]
+    years = [key for key in keys if re.fullmatch(r"(?:19|20)\d{2}", key)]
+    subject = " ".join(key for key in keys if key not in years)
+    query = quoted[0] if quoted else subject
+    if not query:
+        return []
+    # Preserve tables spanning a pair of years by seeking each period separately.
+    candidates = {}
+    for year in (years[:2] or [""]):
+        for item in find(query, scope, limit, required_year=year):
+            if item["similarity"] >= 0.54:
+                candidates.setdefault((item["document_id"], item["chunk_index"]), item)
+    return [as_full(item) for item in list(candidates.values())[:limit]]
+
+
 def statistical_passages(question: str, limit: int = 3) -> list[dict]:
     """Search common statistical wording alongside customers' conversational phrasing."""
     query = norm(question)

@@ -148,23 +148,31 @@ def _pair(observations):
     return max(pairs, key=_rank, default=None)
 
 
-def compare(query, language):
+def compare(query, language, *, recovered=None):
     year = _YEAR.search(norm(query))
     terms = ("المحلي الاجمالي الحقيقي AND (المملكة OR السعودية OR للسعودية OR بالسعودية OR للمملكة OR بالمملكة OR السعودي)"
              + (f" AND {year[0]}*" if year else ""))
-    with library.database() as db:
-        rows = db.execute("""
-            SELECT p.doc,p.page,p.part,p.body,d.title,d.year,d.flags,d.filename,d.source
-            FROM terms JOIN passages p ON p.id=terms.rowid JOIN docs d ON d.id=p.doc
-            WHERE terms MATCH ? AND d.published=1 ORDER BY terms.rowid DESC LIMIT 2000
-        """, (terms,))
-        checked, observations = set(), []
-        for row in rows:
-            checked.add(row["doc"])
-            candidates = [o for o in extract(dict(row)) if not year or o.year == year[0]]
-            research_flow.event("comparison_candidate", search=terms, document=row["doc"], chunk=row["part"],
-                                page=row["page"], reason="matched" if candidates else "period_scope_or_value_unverified")
-            observations.extend(candidates)
+    if recovered is None:
+        with library.database() as db:
+            rows = db.execute("""
+                SELECT p.doc,p.page,p.part,p.body,d.title,d.year,d.flags,d.filename,d.source
+                FROM terms JOIN passages p ON p.id=terms.rowid JOIN docs d ON d.id=p.doc
+                WHERE terms MATCH ? AND d.published=1 ORDER BY terms.rowid DESC LIMIT 2000
+            """, (terms,)).fetchall()
+    else:
+        rows = [
+            dict(doc=row["document_id"], page=row["source_page"], part=row["chunk_index"],
+                 body=row["text"], title=row.get("document_title", ""), year=row.get("edition_year") or "",
+                 flags="", filename=row.get("document_name", ""), source=row.get("publisher") or "")
+            for row in recovered if row.get("source_page")
+        ]
+    checked, observations = set(), []
+    for row in rows:
+        checked.add(row["doc"])
+        candidates = [o for o in extract(dict(row)) if not year or o.year == year[0]]
+        research_flow.event("comparison_candidate", search=terms, document=row["doc"], chunk=row["part"],
+                            page=row["page"], reason="matched" if candidates else "period_scope_or_value_unverified")
+        observations.extend(candidates)
     pair = _pair(observations)
     ar = language == "ar"
     result = dict(sources=[], all_contexts=[], language=language, usage={}, model=None, confidence=None)

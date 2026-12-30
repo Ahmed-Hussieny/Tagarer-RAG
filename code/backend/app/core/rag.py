@@ -12,15 +12,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from app.core import library_store as library
 import re
+import sqlite3
 from dataclasses import dataclass
 from typing import Any
 
+from app.core import library_store as library
 from app.core.llm import LLMBusyError, LLMProviderError, create_llm
 from app.core.nlp import count_tokens, detect_language, truncate_tokens
-from app.core import economic_evidence, indicators, table_research, research_flow
+from app.core import claim_evidence
+from app.core import demographic_evidence, economic_evidence, indicators, page_evidence, page_index, table_research, research_flow
 from app.core.comparison import compare, comparison_request
+from app.core.report_library import norm as normalize_report_text
 from app.core.research import different_period_lengths, plan_research, select_evidence
 from app.core.retrieval import (
     find_documents_by_title,
@@ -38,6 +41,9 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_TOP_K = 10
 DEFAULT_MAX_CONTEXT_TOKENS = 3000
+# count_tokens() uses cl100k, which counts Arabic at about twice the o200k encoding of
+# current OpenAI models. 6000 here is close to 3000 billed tokens.
+PAGE_CONTEXT_TOKENS = 6000
 SNIPPET_MAX_CHARS = 200
 
 # ---------------------------------------------------------------------------
@@ -523,6 +529,18 @@ def _guard_figures(
     return intro + "\n\n" + "\n\n".join(f"• {excerpt}" for excerpt in excerpts)
 
 
+_PERCENT_CLAIM = re.compile(
+    r"(\d+(?:[.,]\d+)?)\s*(?:[%٪]|في\s+الم(?:ئ|ا)ة|بالم(?:ئ|ا)ة|percent\b)", re.IGNORECASE
+)
+
+
+def _percent_figures(text: str) -> set[str]:
+    text = text.translate(_NUMBER_TRANSLATION)
+    # Prevent the numeric substring of a grouped value from being checked in isolation.
+    text = re.sub(r"(?<=\d)[, ](?=\d{3}(?!\d))", "", text)
+    return {value for match in _PERCENT_CLAIM.finditer(text) for value in _figures(match[1])}
+
+
 def _has_unsupported_numeric_claim(answer: str, query: str, contexts: list[Context]) -> bool:
     """Check figures against the passages cited with that claim, not the full answer."""
     # Keep citations placed just after end punctuation attached to the claim.
@@ -548,11 +566,17 @@ def _has_unsupported_numeric_claim(answer: str, query: str, contexts: list[Conte
             continue
         supported = set()
         signed = set()
+        percents = set()
+        passages = []
         for citation in citations:
             evidence = context_text[(citation.document_id, citation.chunk_index)]
+            passages.append(evidence)
             supported.update(_figures(evidence))
             signed.update(signed_figures(evidence))
-        if figures - supported or signed_figures(claim) - signed:
+            percents.update(_percent_figures(evidence))
+        if figures - supported or signed_figures(claim) - signed or _percent_figures(claim) - percents:
+            return True
+        if claim_evidence.conflicts(claim, passages):
             return True
     return False
 
@@ -757,7 +781,7 @@ def _is_report_catalog_continuation(query: str) -> bool:
 def _title_match_score(requested_title: str, document_title: str) -> float:
     """Token overlap score used to avoid choosing an unrelated report."""
     def tokens(value: str) -> set[str]:
-        found = set(re.findall(r"[\w\u0600-\u06ff]+", value.casefold()))
+        found = set(re.findall(r"[\w\u0600-\u06ff]+", normalize_report_text(value)))
         return {
             token for token in found
             if token not in {"the", "and", "of", "for", "التقرير", "تقرير", "السنوي", "سنوي", "الهيئة", "هيئة"}
@@ -853,6 +877,54 @@ async def _summarize_chunk_batches(
         [{"chunk_index": index, "text": "", "_summary": summary} for index, summary in enumerate(summaries)],
         final=True,
     )
+
+
+_DISCOVER_REPORT = re.compile(
+    r"^(?:ابحث عن|اريد رابط|اعطني رابط|هل يوجد|هل عندكم|find|locate|give me the link to)"
+    r"\s+(?:(?:the|a)\s+)?(?:تقرير|التقرير|نشرة|النشرة|report|publication|bulletin)\s+(.+)$",
+    re.IGNORECASE,
+)
+
+
+async def _discover_reports(subject, user_id, language):
+    """Resolve explicit report searches using title matches within the caller's scope."""
+    native, local = await asyncio.gather(
+        find_documents_by_title(subject, user_id), asyncio.to_thread(library.report_ids, subject),
+        return_exceptions=True,
+    )
+    for lane, candidates in (("native_title", native), ("txt_title", local)):
+        if isinstance(candidates, Exception):
+            research_flow.event("retrieval_degraded", lane=lane, reason="catalog_unavailable")
+    rows = [row for group in (native, local) if isinstance(group, list) for row in group]
+    years = set(re.findall(r"(?<!\d)(?:19|20)\d{2}(?!\d)", subject.translate(_NUMBER_TRANSLATION)))
+    ranked = sorted(
+        (row for row in rows if years.issubset(set(re.findall(
+            r"(?<!\d)(?:19|20)\d{2}(?!\d)", row["document_title"].translate(_NUMBER_TRANSLATION)
+        )))),
+        key=lambda row: _title_match_score(subject, row["document_title"]),
+        reverse=True,
+    )
+    sources = []
+    titles = set()
+    for row in ranked:
+        title = row["document_title"]
+        if _title_match_score(subject, title) < 0.60 or title in titles:
+            continue
+        titles.add(title)
+        sources.append(dict(document_id=row["document_id"], document_title=title,
+                            document_name=row["document_name"], chunk_index=0, page=None,
+                            snippet="", language=language, scope="report", score=1.0))
+        if len(sources) == 3:
+            break
+    if sources:
+        answer = "\n".join(f"• {source['document_title']}" for source in sources)
+    elif any(isinstance(group, Exception) for group in (native, local)):
+        answer = ("لم أتمكن من التحقق من كل الفهارس الآن." if language == "ar"
+                  else "I could not check every catalog right now.")
+    else:
+        answer = ("لم أجد عنوانًا مطابقًا في الفهارس المتاحة." if language == "ar"
+                  else "I found no matching title in the available catalogs.")
+    return dict(answer=answer, sources=sources, all_contexts=sources, language=language, model=None, usage={})
 
 
 async def _summarize_named_document(
@@ -1225,6 +1297,11 @@ async def rag_query(
             "_catalog_next_offset": min(page_offset + len(reports), total),
         }
 
+    discovery = _DISCOVER_REPORT.match(query.strip(" ؟?!.،"))
+    if discovery and user_id and not report_id:
+        research_flow.event("route", intent="document_discovery")
+        return await _discover_reports(discovery[1], user_id, language)
+
     # Full-document requests need an explicit title lookup and every ordered
     # chunk; semantic top-k search is designed for factual questions instead.
     study_request = research_flow.is_study(query)
@@ -1245,30 +1322,90 @@ async def rag_query(
             language=language,
         )
 
-    # Step 1.6: HyDE — search using the hypothetical document instead of the raw query
+    # A specialized extractor can contribute a verified answer or defer to search.
+    deferred = None
+    demographic = None
+
+    def accept(candidate, lane):
+        nonlocal deferred
+        if candidate is None:
+            return False
+        if candidate.get("sources"):
+            # The demographic extractor already matches sex, nationality, territory and year exactly.
+            gap = (page_index.scope_gap(query, candidate)
+                   if lane != "demographics" and page_index.enabled() else [])
+            if not gap:
+                return True
+            # The figure is about another entity: never show it, and never fall back to it.
+            research_flow.event("retrieval_deferred", lane=lane, reason="scope_mismatch", missing=gap)
+            candidate = {"answer": ("لم أجد في المكتبة دليلًا موثقًا يطابق السؤال بكامل نطاقه."
+                                    if language == "ar" else
+                                    "I could not verify evidence that matches the full scope of the question."),
+                         "sources": [], "all_contexts": [], "model": None, "language": language, "usage": {}}
+        deferred = deferred or candidate
+        research_flow.event("retrieval_deferred", lane=lane, reason="no_verified_evidence")
+        return False
+
     search_query = _contextual_search_query(query, history)
     if user_id and library.DEFAULT.is_file():
-        if language == "ar" and history:
-            followup = await asyncio.to_thread(economic_evidence.housing_followup, query, history, report_id)
-            if followup is not None:
-                research_flow.event("route", intent="grounded_housing_followup")
-                return followup
-        verified_economic = await asyncio.to_thread(economic_evidence.answer, query, language, report_id)
-        if verified_economic is not None:
-            return verified_economic
-    if user_id and not report_id and library.DEFAULT.exists() and comparison_request(query):
+        try:
+            demographic = await asyncio.to_thread(demographic_evidence.answer, query, language, report_id)
+            if accept(demographic, "demographics"):
+                return demographic
+            if demographic is not None and demographic_evidence.intent(query) == "discovery":
+                # A catalog miss can only be recovered from a verified report title,
+                # never from the occurrence of the words in a prose passage.
+                subject = "التقديرات السكانية" if language == "ar" else "population estimates"
+                if not report_id:
+                    found = await _discover_reports(subject, user_id, language)
+                    verified_sources = [
+                        source for source in found["sources"]
+                        if re.search(r"الهيئة العامة للإحصاء|general authority for statistics",
+                                     source["document_title"], re.IGNORECASE)
+                    ]
+                    if verified_sources:
+                        return {**found, "sources": verified_sources, "all_contexts": verified_sources,
+                                "answer": "\n".join(source["document_title"] for source in verified_sources)}
+                return demographic
+            # A demographic miss must never be substituted with an aggregate count.
+            # The general lane below retains the original question and scope.
+            if demographic is None:
+                if language == "ar" and history:
+                    followup = await asyncio.to_thread(economic_evidence.housing_followup, query, history, report_id)
+                    if accept(followup, "housing_followup"):
+                        research_flow.event("route", intent="grounded_housing_followup")
+                        return followup
+                verified_economic = await asyncio.to_thread(economic_evidence.answer, query, language, report_id)
+                if accept(verified_economic, "economic"):
+                    return verified_economic
+        except (sqlite3.DatabaseError, FileNotFoundError):
+            research_flow.event("retrieval_degraded", lane="structured_txt", reason="index_unavailable")
+
+    matched_comparison = bool(user_id and not report_id and library.DEFAULT.exists() and comparison_request(query))
+    if matched_comparison:
         research_flow.event("route", intent="matched_period_comparison")
-        return await asyncio.to_thread(compare, query, language)
+        try:
+            comparison = await asyncio.to_thread(compare, query, language)
+            if accept(comparison, "comparison"):
+                return comparison
+        except (sqlite3.DatabaseError, FileNotFoundError):
+            research_flow.event("retrieval_degraded", lane="comparison", reason="index_unavailable")
     if user_id and library.DEFAULT.is_file() and table_research.table_request(query) and not table_research.population_query(query):
-        answer_from_table=await asyncio.to_thread(table_research.columns, query,language,report_id)
-        if answer_from_table is not None:
-            research_flow.event("route", intent="structured_table")
-            return answer_from_table
-    if user_id and not research_flow.needs_synthesis(query) and (study := indicators.plan(query)):
+        try:
+            answer_from_table = await asyncio.to_thread(table_research.columns, query, language, report_id)
+            if accept(answer_from_table, "table"):
+                research_flow.event("route", intent="structured_table")
+                return answer_from_table
+        except (sqlite3.DatabaseError, FileNotFoundError):
+            research_flow.event("retrieval_degraded", lane="table", reason="index_unavailable")
+    if user_id and deferred is None and not research_flow.needs_synthesis(query) and (study := indicators.plan(query)):
         research_flow.event("route", intent="structured_indicator")
-        verified = await indicators.investigate(study, language, user_id, report_id)
-        if verified is not None:
-            return verified
+        try:
+            verified = await indicators.investigate(study, language, user_id, report_id)
+            if accept(verified, "indicator"):
+                return verified
+        except (sqlite3.DatabaseError, FileNotFoundError):
+            research_flow.event("retrieval_degraded", lane="indicator", reason="index_unavailable")
     analysis_request = research_flow.analytical(query) or research_flow.needs_synthesis(query)
     research_flow.event("route", intent="study" if study_request else "analysis" if analysis_request else "general")
     facets = [] if study_request else plan_research(search_query)
@@ -1280,14 +1417,15 @@ async def rag_query(
     # Step 2: Search (failures propagate; the API layer maps them to an error status)
     if report_id:
         results = await asyncio.to_thread(library.passages, search_query, report_id, top_k)
-        if not results:
+        if not results and report_id not in await asyncio.to_thread(library.published_ids, {report_id}):
             raise ValueError("Report unavailable")
     elif use_hybrid:
         try:
             results = await hybrid_search(query=search_query, top_k=top_k,
-                                          lang="auto" if analysis_request else language, user_id=user_id)
+                                          lang="auto" if analysis_request or page_index.enabled() else language,
+                                          user_id=user_id)
         except Exception:
-            if not (analysis_request and user_id and library.DEFAULT.is_file()):
+            if not (user_id and library.DEFAULT.is_file()):
                 raise
             research_flow.event("retrieval_degraded", lane="hybrid", reason="native_search_unavailable")
             results = []
@@ -1297,10 +1435,17 @@ async def rag_query(
     research_flow.event("retrieved", search=search_query, lane="initial",
                         passages=[research_flow.identify(row) for row in results])
     refined = []
+    async def search_txt(function, *args, **kwargs):
+        try:
+            return await asyncio.to_thread(function, *args, **kwargs)
+        except (sqlite3.DatabaseError, FileNotFoundError):
+            research_flow.event("retrieval_degraded", lane="txt", reason="index_unavailable")
+            return []
+
     if not report_id and user_id and library.DEFAULT.exists():
         extra, refined = await asyncio.gather(
-            asyncio.to_thread(library.passages, search_query, None, top_k),
-            asyncio.to_thread(library.statistical_passages, search_query),
+            search_txt(library.passages, search_query, None, top_k),
+            search_txt(library.statistical_passages, search_query),
         )
         research_flow.event("retrieved", search=search_query, lane="txt",
                             passages=[research_flow.identify(row) for row in [*extra, *refined]])
@@ -1328,7 +1473,7 @@ async def rag_query(
     if analysis_request:
         use_local = bool((report_id or user_id) and library.DEFAULT.exists())
         results, subquestions = await research_flow.retrieve(
-            search_query, results, report_id, max(top_k, 14), use_local,
+            search_query, results, report_id, max(top_k, 14), use_local, user_id=user_id,
         )
         research_checks = (
             "Answer each requested dimension from the cited evidence. Explain findings and limitations. "
@@ -1341,10 +1486,62 @@ async def rag_query(
             research_checks += " Search dimensions: " + " | ".join(subquestions)
 
     reserved = []
+    if user_id and (deferred is not None or not results):
+        extra_retry = (await search_txt(library.recovery_passages, search_query, report_id, 8)
+                       if library.DEFAULT.is_file() else [])
+        research_flow.event("retrieved", lane="alternative_txt", search=search_query,
+                            passages=[research_flow.identify(row) for row in extra_retry])
+        results = [*extra_retry, *results]
+        alternative = " ".join(library.keywords(search_query))
+        if alternative and alternative != search_query and use_hybrid and not report_id:
+            # One additional native retrieval, using the same visibility rules.
+            try:
+                retry = await hybrid_search(query=alternative, top_k=min(top_k, 8), lang="auto", user_id=user_id)
+            except Exception:
+                research_flow.event("retrieval_degraded", lane="retry", reason="native_search_unavailable")
+            else:
+                research_flow.event("retrieved", lane="alternative", search=alternative,
+                                    passages=[research_flow.identify(row) for row in retry])
+                by_key = {(row["document_id"], row["chunk_index"]): row for row in [*retry, *results]}
+                results = list(by_key.values())[:max(top_k, 14)]
+        if matched_comparison:
+            verified_retry = compare(query, language, recovered=results)
+            return verified_retry if verified_retry.get("sources") else deferred or verified_retry
+    page_rows = []
+    indexed_pages = False
+    if user_id and page_index.enabled():
+        try:
+            page_rows = await asyncio.to_thread(page_index.search, search_query, report_id, max(top_k, 10))
+        except (sqlite3.DatabaseError, FileNotFoundError):
+            research_flow.event("retrieval_degraded", lane="page_index", reason="index_unavailable")
+        research_flow.event("retrieved", lane="page_index", search=search_query,
+                            passages=[research_flow.identify(row) for row in page_rows])
+        if page_rows:
+            indexed_pages = True
+            native = [row for row in results if not library.is_report(row["document_id"])]
+            legacy = [row for row in results if library.is_report(row["document_id"])]
+            results = page_index.merge(page_rows, [*native, *legacy[:2]], max(top_k, 14) if analysis_request else top_k)
+    if not indexed_pages and user_id and use_hybrid and page_evidence.enabled() and library.DEFAULT.is_file():
+        try:
+            detail = {}
+            page_rows = await asyncio.to_thread(page_evidence.search, search_query, report_id,
+                                                limit=min(top_k, 8), trace=detail)
+        except (sqlite3.DatabaseError, FileNotFoundError):
+            research_flow.event("retrieval_degraded", lane="page_evidence", reason="index_unavailable")
+        else:
+            research_flow.event("retrieved", lane="page_evidence", search=search_query,
+                                dimensions=detail.get("dimensions"), nominated=detail.get("catalog"),
+                                fts_deadline=detail.get("fts_deadline", False),
+                                passages=[research_flow.identify(row) for row in page_rows])
+            qualified = [row for row in page_rows if row.get("source_page") and row["evidence_candidate"]]
+            if qualified:
+                results = page_evidence.pack(qualified, results, max(top_k,14) if analysis_request else top_k)
+            research_flow.event("evidence_selection", lane="page_evidence", qualified=len(qualified),
+                                reason="topic_period_value_overlap" if qualified else "no_aligned_candidate")
     if facets:
         if report_id or (user_id and library.DEFAULT.exists()):
             candidates = await asyncio.gather(*(
-                asyncio.to_thread(library.research_passages, facet.search_query, facet.year, report_id,
+                search_txt(library.research_passages, facet.search_query, facet.year, report_id,
                                   subject=facet.subject_term)
                 for facet in facets
             ))
@@ -1359,20 +1556,21 @@ async def rag_query(
         for row in [item for group in candidates for item in group]:
             if (row["document_id"], row["chunk_index"]) not in kept:
                 research_flow.event("excluded", **research_flow.identify(row), reason="facet_alignment_or_rank")
-        if not reserved and all(facet.year for facet in facets) and not analysis_request:
+        if not reserved and not indexed_pages and all(facet.year for facet in facets) and not analysis_request:
             research_flow.event("abstained", reason="no_aligned_period_and_indicator")
             answer = (
                 "لم أجد في المقاطع المفهرسة دليلًا كافيًا يطابق المؤشر والفترة المطلوبين."
                 if language == "ar" else
                 "I couldn’t verify the requested measure and period in the indexed passages."
             )
-            return {"answer": answer, "sources": [], "all_contexts": [], "model": None,
-                    "language": language, "usage": {}}
+            return deferred or {"answer": answer, "sources": [], "all_contexts": [], "model": None,
+                                "language": language, "usage": {}}
         unique = {}
         seen_text = set()
         # For a comparison, unrelated general hits compete for context and
         # tempt the model to fill gaps. General hits have already been scored.
-        ranked = reserved if len(facets) > 1 else [*reserved, *results]
+        ranked = ([*results[:3], *reserved, *results[3:]] if indexed_pages
+                  else reserved if len(facets) > 1 else [*reserved, *results])
         for row in ranked:
             body = " ".join(row.get("text", "").split())
             if body and body not in seen_text:
@@ -1380,10 +1578,37 @@ async def rag_query(
                 unique.setdefault((row["document_id"], row["chunk_index"]), row)
         results = list(unique.values())[:top_k]
 
-    # Leave room for evidence on both sides of a comparison.
-    context_string, contexts = assemble_context(
-        results, max_tokens=6000 if top_k >= 12 or len(facets) > 1 else DEFAULT_MAX_CONTEXT_TOKENS,
-    )
+    if page_rows:
+        research_checks += (
+            " A page retrieval match is only a candidate. Check the table's row, column, period, basis,"
+            " unit, footnotes and statistical entity before using a number. The edition year is not"
+            " the observation period. For a ratio or change, cite both inputs and state the calculation."
+            " If a required data point is absent, give the supported part and name the gap."
+        )
+
+    if deferred is not None and not facets:
+        # On an extractor miss, prevent a source's edition year from filling in
+        # a requested observation period. Take the year only from passage text.
+        years = set(re.findall(r"(?<!\d)(?:19|20)\d{2}(?!\d)", query.translate(_NUMBER_TRANSLATION)))
+        if years:
+            results = [row for row in results if years.intersection(re.findall(
+                r"(?<!\d)(?:19|20)\d{2}(?!\d)", row["text"].translate(_NUMBER_TRANSLATION)
+            ))]
+    if demographic is not None:
+        research_checks += (
+            " Preserve the requested sex, citizenship, geographical scope and observation year."
+            " Never substitute the aggregate population, a different statistical period or a projection."
+        )
+
+    # Preserve multiple relevant pages without raising the overall context budget.
+    budget = 6000 if top_k >= 12 or len(facets) > 1 else DEFAULT_MAX_CONTEXT_TOKENS
+    if indexed_pages:
+        budget = max(budget, PAGE_CONTEXT_TOKENS)
+        results = page_index.contexts(search_query, results, budget=budget, count_tokens=count_tokens)
+    elif page_rows:
+        results = page_evidence.contexts(search_query, results, budget=budget,
+                                         count_tokens=count_tokens, truncate=_truncate_to_tokens)
+    context_string, contexts = assemble_context(results, max_tokens=budget)
     if research_flow.forward_risk(query):
         dates = sorted({str(row.get("edition_year")) for row in results if row.get("edition_year")})
         if contexts and dates:
@@ -1396,12 +1621,12 @@ async def rag_query(
             )
             return {"answer": answer, "sources": [], "all_contexts": [], "model": None,
                     "language": language, "usage": {}}
-    if analysis_request and not contexts:
+    if not contexts and (analysis_request or deferred is not None or user_id):
         research_flow.event("abstained", reason="no_relevant_research_context")
         answer = ("لم أجد أدلة مرتبطة بما يكفي لإعداد الإجابة من التقارير المفهرسة."
                   if language == "ar" else "I could not find sufficient relevant evidence in the indexed reports.")
-        return {"answer": answer, "sources": [], "all_contexts": [], "model": None,
-                "language": language, "usage": {}}
+        return deferred or {"answer": answer, "sources": [], "all_contexts": [], "model": None,
+                            "language": language, "usage": {}}
 
     if research_checks and contexts:
         context_string = f"{research_checks}\n\n{context_string}"
@@ -1434,6 +1659,10 @@ async def rag_query(
     citations = extract_citations(raw_answer, contexts)
     answer = format_answer_for_display(raw_answer)
     use_excerpt = _has_unsupported_numeric_claim(raw_answer, query, contexts)
+    if deferred is not None and not citations:
+        research_flow.event("abstained", reason="retry_has_no_citations")
+        return {**deferred, "usage": response.get("usage", {})}
+
     incomparable = different_period_lengths(facets)
     if incomparable and re.search(
         r"^(?:نعم[،,]?\s*)?(?:يوجد|هناك)\s+تعارض|^(?:yes[,.]?\s*)?(?:the figures conflict|there is a conflict)",

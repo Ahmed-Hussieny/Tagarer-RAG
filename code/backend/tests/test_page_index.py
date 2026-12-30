@@ -1,0 +1,121 @@
+import pytest
+
+from app.core import library_store, page_index, rag, report_library
+
+
+def publish(filename, name, pages, year="2023", source=""):
+    rule = "=" * 20
+    head = f"{rule}\nDOCUMENT METADATA\n{rule}\nName: {name}\nYear: {year}\nSource: {source or '-'}\n{rule}\n"
+    body = "\n".join(f"<<<PAGE {n}>>>\n{text}\n<<<END PAGE {n}>>>" for n, text in pages)
+    item = library_store.ingest([(filename, (head + body).encode())])[0]
+    assert item["status"] == "added", item
+    ident = library_store.catalog(name, public=False)["items"][0]["id"]
+    assert library_store.visibility(ident, True, library_store.version()) == 1
+    return ident
+
+
+@pytest.fixture
+def index(monkeypatch, tmp_path):
+    target = tmp_path / "reports.sqlite"
+    monkeypatch.setattr(report_library, "DEFAULT", target)
+    monkeypatch.setattr(library_store, "DEFAULT", target)
+    monkeypatch.delenv("PAGE_INDEX_PATH", raising=False)
+    monkeypatch.setenv("PAGE_INDEX_RETRIEVAL", "1")
+    with report_library.database(create=True):
+        pass
+    return target
+
+
+def test_stemming_joins_inflections_and_keeps_numbers():
+    assert page_index.stem("السعودية") == page_index.stem("السعوديين")
+    assert page_index.stem("الايرادات") == page_index.stem("ايرادات")
+    assert page_index.tokens("١٢٬٤٩٦٬٦٢٩ و 3,734.5") == ["12496629", "و", "3734.5"]
+
+
+def test_deep_page_is_found_in_arabic_and_english(index):
+    filler = [(n, f"صفحة تمهيدية رقم {n} عن أعمال اللجنة والاجتماعات.") for n in range(1, 180)]
+    ident = publish("a.txt", "التقرير السنوي للهيئة", [
+        *filler, (180, "بلغ عدد المصانع القائمة 10,966 مصنعا في عام 2022."),
+        (181, "بلغ عدد المصانع القائمة 9,100 مصنع في عام 2019."),
+    ])
+    page_index.build()
+    rows = page_index.search("كم عدد المصانع القائمة في 2022؟")
+    assert (rows[0]["document_id"], rows[0]["source_page"]) == (ident, 180)
+    assert page_index.search("How many factories in 2022?")[0]["source_page"] == 180
+
+
+def test_unpublished_or_stale_index_returns_nothing(index):
+    ident = publish("b.txt", "تقرير الطاقة", [(1, "بلغ إنتاج الغاز الطبيعي 490 مليار متر مكعب في 2018.")])
+    page_index.build()
+    assert page_index.search("إنتاج الغاز الطبيعي 2018")
+    assert library_store.visibility(ident, False, library_store.version()) == 1
+    assert page_index.search("إنتاج الغاز الطبيعي 2018") == []
+
+
+def test_layout_is_recovered_only_from_the_matching_file(index, tmp_path):
+    table = "المؤشر | 2021 | 2022\nالإيرادات | 10 | 20\nالمصروفات | 30 | 40"
+    raw = f"<<<PAGE 1>>>\n{table}\n<<<END PAGE 1>>>"
+    assert library_store.ingest([("c.txt", raw.encode())])[0]["status"] == "added"
+    library_store.visibility(library_store.catalog("c", public=False)["items"][0]["id"], True, library_store.version())
+    corpus = tmp_path / "corpus"
+    corpus.mkdir()
+    (corpus / "c.txt").write_text(raw, encoding="utf8")
+    assert page_index.build(corpus)["table_layouts"] == 1
+    assert page_index.search("المصروفات 2022")[0]["text"] == table
+    (corpus / "c.txt").write_text(raw.replace("40", "41"), encoding="utf8")
+    assert page_index.build(corpus)["table_layouts"] == 0
+
+
+def test_focus_keeps_table_header_with_the_selected_row(index):
+    table = "| البند | 2021 | 2022 |\n" + "\n".join(f"| بند {n} | {n} | {n + 1} |" for n in range(200))
+    table += "\n| تعويضات العاملين | 125,172 | 126,547 |"
+    row = dict(document_id="d", chunk_index=0, source_page=1, document_title="t", text=table)
+    kept = page_index.contexts("كم بلغت تعويضات العاملين 2022؟", [row], budget=600, count_tokens=rag.count_tokens)
+    assert "| البند | 2021 | 2022 |" in kept[0]["text"] and "126,547" in kept[0]["text"]
+    assert rag.count_tokens(kept[0]["text"]) <= 600
+
+
+def _national_answer():
+    return {"answer": "عدد السكان 2022 — 32 مليون", "sources": [dict(
+        document_id="lib_x", document_name="x", document_title="التقرير السنوي لرؤية السعودية",
+        chunk_index=0, snippet="عدد السكان في السعودية 32 مليون")]}
+
+
+def test_scope_gap_rejects_a_figure_for_another_entity(index):
+    publish("d.txt", "التقرير السنوي لرؤية السعودية",
+            [(n, "بلغ عدد السكان في السعودية 32 مليونا.") for n in range(1, 30)] + [(30, "التجارة مع نيوزيلندا")])
+    page_index.build()
+    assert page_index.scope_gap("كم عدد السكان في السعودية 2022؟", _national_answer()) == []
+    assert page_index.scope_gap("كم عدد سكان مجلس التعاون 2022؟", _national_answer())
+    assert page_index.scope_gap("كم عدد السكان في نيوزيلندا 2022؟", _national_answer())
+
+
+@pytest.mark.asyncio
+async def test_mismatched_direct_answer_falls_back_to_page_evidence(index, monkeypatch):
+    publish("e.txt", "إحصاءات مجلس التعاون", [(4, "بلغ إجمالي عدد سكان دول مجلس التعاون 55.9 مليون في عام 2022.")])
+    page_index.build()
+    seen = {}
+
+    async def no_native(**kwargs):
+        seen["lang"] = kwargs["lang"]
+        return []
+
+    async def generate(**kwargs):
+        seen["context"] = kwargs["context"]
+        return {"answer": "بلغ عدد السكان 55.9 مليون في 2022 [Doc 1]."}
+
+    async def investigate(*_):
+        return _national_answer()
+
+    monkeypatch.setattr(rag, "hybrid_search", no_native)
+    monkeypatch.setattr(rag, "generate_answer", generate)
+    monkeypatch.setattr(rag.indicators, "investigate", investigate)
+    result = await rag.rag_query("كم عدد سكان مجلس التعاون في 2022؟", user_id="reader")
+    assert "55.9" in seen["context"] and seen["lang"] == "auto"
+    assert result["sources"][0]["page"] == 4 and "32" not in result["answer"]
+
+
+def test_private_uploads_keep_a_place_after_two_pages():
+    pages = [dict(document_id="lib_a", chunk_index=n, source_page=n) for n in range(1, 9)]
+    private = [dict(document_id="upload", chunk_index=0)]
+    assert page_index.merge(pages, private, 5)[2]["document_id"] == "upload"

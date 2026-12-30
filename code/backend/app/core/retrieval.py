@@ -18,6 +18,8 @@ import sqlalchemy as sa
 
 from app.core.database import async_session
 from app.core.embeddings import generate_embedding
+from app.core.library_store import keywords
+from app.core.report_library import END, PAGE
 from app.core.metrics import (
     ERROR_COUNTER,
     VECTOR_SEARCH_DURATION,
@@ -64,8 +66,18 @@ def _result_row_to_dict(row) -> dict:
     if not isinstance(document_name, str):
         document_name = ""
     document_title = _title_from_text(getattr(row, "title_text", None)) or _title_from_text(row.text)
+    # A native chunk may span pages. Only attribute it when a single complete
+    # OCR page is the entire passage. Chunk indices are never page numbers.
+    start = PAGE.match(row.text.lstrip())
+    page = None
+    if start:
+        block = row.text.lstrip()
+        end = END.search(block, start.end())
+        if end and start[1] == end[1] and not block[end.end():].strip() and not PAGE.search(block, start.end()):
+            page = int(start[1])
     return {
         "text": row.text,
+        **({"source_page": page} if page else {}),
         "document_id": row.document_id,
         "document_name": document_name,
         "document_title": document_title,
@@ -270,6 +282,7 @@ async def _vector_leg(
                     LIMIT 1
                 ) AS first_chunk ON TRUE
                 WHERE (docs.is_shared IS TRUE OR docs.user_id = :user_id)
+                  AND docs.status = 'indexed'
                   AND (CAST(:doc_ids AS text[]) IS NULL OR docs.id = ANY(CAST(:doc_ids AS text[])))
                   AND (CAST(:lang AS text) IS NULL OR chunks.language = :lang)
                   AND (CAST(:entity AS text) IS NULL OR chunks.entities LIKE :entity_like)
@@ -308,6 +321,8 @@ async def _fts_leg(
     top_k: int,
     lang_filter: str | None,
     user_id: str | None = None,
+    *,
+    strict: bool = False,
 ) -> list[dict]:
     """Lexical recall via Postgres full-text search with ts_rank scoring."""
     start = time.time()
@@ -319,7 +334,7 @@ async def _fts_leg(
                        docs.filename AS stored_filename,
                        first_chunk.text AS title_text,
                        chunks.chunk_index, chunks.text, chunks.language, chunks.token_count,
-                       ts_rank(chunks.text_tsv, websearch_to_tsquery('simple', :q)) AS score
+                       ts_rank(text_tsv, websearch_to_tsquery('simple', :q)) AS score
                 FROM document_chunks AS chunks
                 JOIN documents AS docs ON docs.id = chunks.document_id
                 LEFT JOIN LATERAL (
@@ -352,7 +367,27 @@ async def _fts_leg(
         VECTOR_SEARCH_DURATION.labels(search_type="fts").observe(time.time() - start)
         VECTOR_SEARCH_REQUESTS.labels(search_type="fts", status="error").inc()
         logger.warning("FTS leg failed (continuing vector-only): %s", exc)
+        if strict:
+            raise
         return []
+
+
+async def _hybrid_fts(query, top_k, lang_filter, user_id):
+    rows = await _fts_leg(query, top_k, lang_filter, user_id, strict=True)
+    if rows:
+        return rows
+    # The simple configuration ANDs conversational words. On a miss, give the
+    # index a bounded disjunction of normalized topic terms and token variants.
+    terms = [term for term in keywords(query) if not term.isdigit()]
+    if not terms or len(terms) == 1 and terms[0] == query:
+        return []
+    variants = []
+    for term in terms[:6]:
+        variants.append(term)
+        if re.search(r"[ء-ي]", term):
+            variants.append("ال" + term)
+    alternative = " OR ".join(variants)
+    return await _fts_leg(alternative, top_k, lang_filter, user_id, strict=True)
 
 
 async def search_documents(
@@ -406,11 +441,17 @@ async def hybrid_search(
 
     # Arabic detection only drives the language filter now; Postgres 'simple'
     # config + multilingual embeddings handle cross-lingual recall.
-    query_vector = await asyncio.to_thread(generate_embedding, query)
+    try:
+        query_vector = await asyncio.to_thread(generate_embedding, query)
+    except Exception as exc:
+        logger.warning("Embedding unavailable for hybrid search (%s)", type(exc).__name__)
+        rows = await _hybrid_fts(query, top_k, search_lang, user_id)
+        peak = max((row["score"] for row in rows), default=0.0)
+        return [{**row, "retrieval_score": row["score"] / peak if peak else 0.0} for row in rows]
 
     # Run both legs concurrently on separate connections
     vector_task = asyncio.create_task(_vector_leg(query_vector, top_k * 2, search_lang, entity, user_id))
-    fts_task = asyncio.create_task(_fts_leg(query, top_k * 2, search_lang, user_id))
+    fts_task = asyncio.create_task(_hybrid_fts(query, top_k * 2, search_lang, user_id))
     summary_task = asyncio.create_task(_summary_leg(query, max(top_k, 8), user_id))
     # Summaries nominate reports; vector search then selects original source chunks.
     summary_candidates = await summary_task
@@ -431,6 +472,8 @@ async def hybrid_search(
     tasks = [vector_task, fts_task] + ([summary_vector_task] if summary_vector_task else [])
     # A failing leg degrades to the remaining search legs.
     results = await asyncio.gather(*tasks, return_exceptions=True)
+    if all(isinstance(result, BaseException) for result in results):
+        raise RuntimeError("Native retrieval indexes unavailable") from results[0]
     vector_results = results[0] if not isinstance(results[0], BaseException) else []
     fts_results = results[1] if not isinstance(results[1], BaseException) else []
     summary_vector_results = (

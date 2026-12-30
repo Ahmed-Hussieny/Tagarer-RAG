@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import time
 
 from app.core import library_store as library
@@ -143,6 +144,17 @@ def research_queries(question):
             "الاسكان السعودية توقعات النمو",
             "الاسكان السعودية المخاطر تحديات المعروض",
         ]
+    # Explicitly enumerated dimensions are valid in any research sector.
+    scope = re.split(r"\s+(?:تشمل|بما فيها|من حيث|including|covering)\s+", text, maxsplit=1)
+    if len(scope) == 2:
+        subject = _STUDY.sub("", scope[0]).strip(" ،,:؛")
+        dimensions = list(dict.fromkeys(
+            part.strip(" ؟?؛")
+            for part in re.split(r"[,،؛;]+|\s+and\s+", scope[1])
+            if part.strip(" ؟?؛")
+        ))
+        if subject and len(dimensions) > 1:
+            return [f"{subject} {dimension}" for dimension in dimensions[:4]]
     # Extract each dimension and retain its subject. Bound fan-out for latency.
     axes = list(
         dict.fromkeys(
@@ -197,16 +209,29 @@ def _rank(query, rows, *, horizon=False, housing=False):
     return [row for _, row in sorted(accepted, key=lambda item: item[0], reverse=True)]
 
 
-async def retrieve(question, rows, report_id, limit, use_local):
+async def retrieve(question, rows, report_id, limit, use_local, *, user_id=None):
     queries = research_queries(question)
-    groups = (
-        await asyncio.gather(*(asyncio.to_thread(library.passages, q, report_id, 8) for q in queries))
-        if use_local
-        else []
-    )
-    ranked = [list(group) for group in groups]
-    for q, group in zip(queries, ranked):
-        event("retrieved", search=q, lane="subquestion_txt", passages=[identify(row) for row in group])
+    async def search_dimension(query):
+        candidates = []
+        if use_local:
+            try:
+                candidates = await asyncio.to_thread(library.passages, query, report_id, 8)
+            except (OSError, sqlite3.DatabaseError):
+                event("retrieval_degraded", lane="subquestion_txt", reason="index_unavailable")
+        event("retrieved", search=query, lane="subquestion_txt", passages=[identify(row) for row in candidates])
+        if candidates or report_id or not user_id:
+            return candidates
+        from app.core.retrieval import _hybrid_fts
+
+        try:
+            candidates = await _hybrid_fts(query, 8, None, user_id)
+        except Exception:
+            event("retrieval_degraded", lane="subquestion_native", reason="index_unavailable")
+            return []
+        event("retrieved", search=query, lane="subquestion_native", passages=[identify(row) for row in candidates])
+        return candidates
+
+    ranked = await asyncio.gather(*(search_dimension(query) for query in queries))
     horizon = forward_risk(question)
     housing = bool(re.search(r"سوق الاسكان|السوق العقاري|housing market", norm(question)))
     lanes = [_rank(q, group, horizon=horizon, housing=housing) for q, group in zip(queries, ranked)]

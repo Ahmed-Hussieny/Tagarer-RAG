@@ -130,7 +130,8 @@ def database(path=None,create=False):
     path=DEFAULT if path is None else Path(path)
     if not create and not path.is_file():raise FileNotFoundError(path)
     if create:path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
-    with closing(sqlite3.connect(path,timeout=30)) as db:
+    # URI mode lets sidecar indexes attach read-only whatever the SQLite build defaults to.
+    with closing(sqlite3.connect(path.resolve().as_uri(),uri=True,timeout=30)) as db:
         db.row_factory=sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA trusted_schema=OFF")

@@ -22,6 +22,8 @@ from app.core.table_research import table_request
 from app.core.comparison import comparison_request
 from app.core.rag import compute_confidence, rag_query
 from app.core.rate_limiter import limiter
+from app.core.page_evidence import enabled as page_evidence_enabled
+from app.core.page_index import enabled as page_index_enabled
 from app.core.semantic_cache import get_cached, set_cached
 
 logger = logging.getLogger(__name__)
@@ -98,7 +100,7 @@ async def ask(
     # Params must match exactly. The digit tokens stop near-duplicate questions that differ
     # only in a number ("Q1 2026" vs "Q3 2026" embed almost identically) from replaying answers.
     cache_params = {
-        "evidence_version": 4,
+        "evidence_version": 6 if page_index_enabled() else 5 if body.use_hybrid and page_evidence_enabled() else 4,
         "numbers": re.findall(r"\d+", body.query),
         "lang": body.lang,
         "top_k": body.top_k,
