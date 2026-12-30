@@ -82,7 +82,7 @@ def tokens(text: str) -> list[str]:
 # Bilingual statistical vocabulary. It widens nomination only; it holds no values.
 _GLOSSARY = tuple(tuple(group.split("|")) for group in """
 gdp|gross domestic product|الناتج المحلي الاجمالي|اجمالي الناتج المحلي|الناتج المحلي
-inflation|التضخم
+inflation|التضخم|القياسي لاسعار المستهلك
 consumer price|اسعار المستهلك|تكاليف المعيشة
 unemployment|البطالة
 employment|التوظيف|المشتغلين
@@ -475,12 +475,19 @@ def contexts(question: str, rows: list[dict], *, budget: int, count_tokens) -> l
         text = row.get("text") or ""
         size = count_tokens(text)
         if size > cap:
-            text = _focus(query, weights, text, cap, count_tokens)
+            unit = _UNIT.search(text)
+            text = _focus(query, weights, text, cap - 12 if unit else cap, count_tokens)
+            if unit and unit[0] not in text:
+                text = f"{unit[0]} {text}"  # the table's unit is printed once, above the rows kept here
             size = count_tokens(text)
         if text:
             output.append(dict(row, text=text))
             left -= size + overhead
     return output
+
+
+_UNIT = re.compile(
+    r"\((?:القيم[ةه] )?(?:ب)?(?:ال)?(?:مليون|ملايين|مليار|مليارات|ألف|آلاف|الف|million|billion|thousand)s?(?: [^()\d]{1,25})?\)", re.IGNORECASE)
 
 
 def _segments(text: str) -> list[str]:

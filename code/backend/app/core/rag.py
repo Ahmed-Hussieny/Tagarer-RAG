@@ -401,12 +401,12 @@ def resolve_citations(answer: str, query: str, contexts: list[Context]) -> str:
         loose = _CARD_MARKER.sub(label, _LOOSE_CITATION.sub(label, answer))
     loose = re.sub(rf"([.!؟?])[ \t]+({_CITATION_GROUP.pattern})", r" \2\1", loose, flags=re.IGNORECASE)
     asked = _figures(query)
-    passages = [(_figures(ctx.text), set(page_index.tokens(f"{ctx.document_title} {ctx.text}"))) for ctx in contexts]
+    passages = [(_printed_figures(ctx.text), set(page_index.tokens(f"{ctx.document_title} {ctx.text}"))) for ctx in contexts]
     parts = _CLAIM_BREAK.split(loose)
     for index in range(0, len(parts), 2):
         if extract_citations(parts[index], contexts):
             continue
-        new = _figures(parts[index]) - asked
+        new = {figure for figure in _figures(parts[index]) - asked if not re.fullmatch(r"(?:19|20)\d{2}", figure)}
         words = {word for word in page_index.tokens(parts[index])
                  if len(word) > 2 and not word[0].isdigit()} - page_index.FILLER
         if not new or not words:
@@ -559,10 +559,23 @@ def generate_snippet(
 _NUMBER_TRANSLATION = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬", "01234567890123456789.,")
 
 
+def _ungroup(text: str) -> str:
+    """Join thousands groups. Commas first: in a flattened table, "469,164 564,998" is two numbers."""
+    text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)
+    return re.sub(r"(?<![\d.])\d{1,3}(?: \d{3})+(?![\d.])", lambda match: match[0].replace(" ", ""), text)
+
+
+def _printed_figures(text: str) -> set[str]:
+    """Figures of a passage, reading space-separated cells both as one number and as neighbours."""
+    return _figures(text) | {figure for word in text.split() for figure in _figures(word)}
+
+
 def _figures(text: str) -> set[str]:
     text = text.translate(_NUMBER_TRANSLATION)
     text = re.sub(r"(?m)^\s*[0-9]{1,2}[.)]\s+", "", text)
-    text = re.sub(r"(?<=\d)[, ](?=\d{3}(?!\d))", "", text)
+    # The "× 100" of a percentage formula is not a figure of the answer.
+    text = re.sub(r"[×*]\s*100(?![\d.,])", " ", text)
+    text = _ungroup(text)
     return {figure.replace(",", ".").rstrip("0").rstrip(".") if re.search(r"[.,]", figure) else figure
             for figure in re.findall(r"\d+(?:[.,]\d+)?", text)}
 
@@ -574,7 +587,7 @@ def _guard_figures(
     """Replace unsupported numerical claims with excerpts from the cited evidence."""
     supported = _figures(query)
     for source in citations:
-        supported.update(_figures(source["evidence_text"]))
+        supported.update(_printed_figures(source["evidence_text"]))
         supported.update(_figures(source["document_title"] or ""))
     if not use_excerpt and (verified or _figures(answer) <= supported):
         return answer
@@ -600,7 +613,7 @@ _PERCENT_CLAIM = re.compile(
 def _percent_figures(text: str) -> set[str]:
     text = text.translate(_NUMBER_TRANSLATION)
     # Prevent the numeric substring of a grouped value from being checked in isolation.
-    text = re.sub(r"(?<=\d)[, ](?=\d{3}(?!\d))", "", text)
+    text = _ungroup(text)
     return {value for match in _PERCENT_CLAIM.finditer(text) for value in _figures(match[1])}
 
 
@@ -619,7 +632,12 @@ class _Claim:
     cited: bool
 
 
-def _check_claims(answer: str, query: str, contexts: list[Context]) -> list[_Claim]:
+_RATE_WORD = re.compile(r"[%٪]|نسب|معدل|المئة|المائة|percent|rate|share", re.IGNORECASE)
+_ANY_YEAR = re.compile(r"(?:19|20)\d{2}")
+
+
+def _check_claims(answer: str, query: str, contexts: list[Context], *, corrections: dict[str, str] | None = None,
+                  notes: list[tuple[str, str]] | None = None) -> list[_Claim]:
     """Check each sentence's figures against the passages cited with that sentence."""
     # Keep citations placed just after end punctuation attached to the claim.
     marker = _CITATION_GROUP.pattern
@@ -627,6 +645,13 @@ def _check_claims(answer: str, query: str, contexts: list[Context]) -> list[_Cla
     requested_years = {year for year in _figures(query) if re.fullmatch(r"(?:19|20)\d{2}", year)}
     by_key = {(ctx.document_id, ctx.chunk_index): ctx for ctx in contexts}
     proven: list[str] = []  # figures this answer has already tied to a passage
+    # Years named by the passages this answer cites: an introductory line may repeat them.
+    cited_years = {year for citation in extract_citations(attached, contexts)
+                   for ctx in (by_key[(citation.document_id, citation.chunk_index)],)
+                   for year in _printed_figures(f"{ctx.text} {ctx.document_title or ''}") if _ANY_YEAR.fullmatch(year)}
+    heading = ""  # the line that introduces a list also dates its items
+    heading_years: set[str] = set()
+    last_years: set[str] = set()
 
     def signed_figures(value: str) -> set[tuple[str, str]]:
         value = value.translate(_NUMBER_TRANSLATION).replace("−", "-")
@@ -644,24 +669,39 @@ def _check_claims(answer: str, query: str, contexts: list[Context]) -> list[_Cla
         if not citations:
             # A sentence that only repeats the asked year states no figure of its own. Otherwise it
             # must restate, or follow by arithmetic from, figures already cited in this answer.
-            if figures <= requested_years:
+            if figures <= requested_years | cited_years:
                 return True
+            if re.search(r"تراوح|ranges? (?:from|between)|varies between", claim, re.IGNORECASE):
+                return False  # joins figures that may differ in unit or definition
             missing = figures - set(proven) - requested_years
-            return not signed_figures(claim) and missing <= figure_check.derived(claim, missing, percents, proven)
+            return not signed_figures(claim) and missing <= figure_check.derived(claim, missing, percents, proven, corrections)
         printed, signed, printed_percents, passages = set(), set(), set(), []
         for citation in citations:
             ctx = by_key[(citation.document_id, citation.chunk_index)]
             passages.append(ctx.text)
-            printed |= _figures(ctx.text) | title_years(ctx) | figure_check.spelled(ctx.text)
-            printed |= figure_check.rescaled(claim, ctx.text, _figures(ctx.text))
+            own = _printed_figures(ctx.text)
+            printed |= own | title_years(ctx) | figure_check.spelled(ctx.text) | figure_check.rescaled(claim, ctx.text, own)
             signed |= signed_figures(ctx.text)
-            printed_percents |= _percent_figures(ctx.text)
+            # A table states the unit once, away from its cells.
+            printed_percents |= own if _RATE_WORD.search(ctx.text) else _percent_figures(ctx.text)
+        if any(_ANY_YEAR.fullmatch(figure) and figure in printed for figure in figures):
+            printed |= requested_years  # "... مقارنة بعام 2019" beside a year the passage does print
         stated = [figure for figure in figures if figure in printed]
         calculated = figure_check.derived(claim, (figures - printed) | (percents - printed_percents),
-                                          percents, [*proven, *stated])
+                                          percents, [*proven, *stated], corrections)
         if (figures - printed - calculated or signed_figures(claim) - signed
                 or percents - printed_percents - calculated or claim_evidence.conflicts(claim, passages)):
             return False
+        evidence = [(ctx.text, ctx.document_title or "") for ctx in
+                    (by_key[(citation.document_id, citation.chunk_index)] for citation in citations)]
+        values = [figure for figure in stated if not _ANY_YEAR.fullmatch(figure)]
+        bullet = bool(re.match(r"\s*(?:[•\-*–]|\d{1,2}[.)])\s*", part))
+        years = ({figure for figure in figures if _ANY_YEAR.fullmatch(figure)}
+                 or (heading_years if bullet else set()) or last_years or requested_years)
+        if any(figure_check.wrong_year(figure, years, evidence, _printed_figures) for figure in values):
+            return False
+        if notes is not None:
+            notes.extend(figure_check.scope_notes(claim, values, f"{query} {heading}", evidence, _printed_figures))
         proven.extend(stated)
         return True
 
@@ -674,6 +714,10 @@ def _check_claims(answer: str, query: str, contexts: list[Context]) -> list[_Cla
         citations = extract_citations(part, contexts)
         claims.append(_Claim(part, not figures or supported(part, claim, figures, citations),
                              bool(figures - requested_years), bool(citations)))
+        named = {figure for figure in figures if _ANY_YEAR.fullmatch(figure)}
+        if claim.rstrip().endswith((":", "：")):
+            heading, heading_years = claim, named or heading_years
+        last_years = named or last_years
     return claims
 
 
@@ -688,6 +732,10 @@ def _keep_supported_claims(answer: str, query: str, contexts: list[Context], lan
         return None
     kept = []
     for index, claim in enumerate(claims):
+        # "هذا الارتفاع ..." has no subject left once the sentence before it is removed.
+        if index and not claims[index - 1].supported and re.match(
+                r"\s*(?:هذا|هذه|ذلك|وهذا|وهذه|وذلك|حيث|مما|This|That|These|Which)(?!\w)", claim.text):
+            continue
         heading = claim.text.rstrip().endswith((":", "：")) and any(
             later.supported and later.cited for later in claims[index + 1:index + 2])
         if claim.supported and (claim.cited or claim.figures or heading or _NO_EVIDENCE.search(claim.text)):
@@ -1990,6 +2038,10 @@ async def rag_query(
     research_flow.event("generated", answer=raw_answer[:600], usage=response.get("usage", {}))
     raw_answer = resolve_citations(raw_answer, query, contexts)
 
+    corrections: dict[str, str] = {}
+    _check_claims(raw_answer, query, contexts, corrections=corrections)
+    for cut, rounded in corrections.items():
+        raw_answer = re.sub(rf"(?<![\d.,]){re.escape(cut)}(?=\s*[%٪])", rounded, raw_answer)
     # Keep the verified sentences instead of rejecting a whole answer for one of them.
     if _has_unsupported_numeric_claim(raw_answer, query, contexts):
         partial = _keep_supported_claims(raw_answer, query, contexts, language)
@@ -2001,7 +2053,8 @@ async def rag_query(
     # Step 6: Extract citations
     citations = extract_citations(raw_answer, contexts)
     answer = format_answer_for_display(raw_answer)
-    verified = not _has_unsupported_numeric_claim(raw_answer, query, contexts)
+    scope_notes: list[tuple[str, str]] = []
+    verified = all(claim.supported for claim in _check_claims(raw_answer, query, contexts, notes=scope_notes))
     use_excerpt = not verified
     if deferred is not None and not citations:
         research_flow.event("abstained", reason="retry_has_no_citations")
@@ -2083,6 +2136,11 @@ async def rag_query(
             "The periods are of different lengths, so a difference between the figures does not establish a contradiction."
         )
         answer = f"{note}\n\n{answer}"
+    if scope_notes and not use_excerpt:
+        lines = figure_check.describe(scope_notes, language)[:3]
+        research_flow.event("scope_notes", notes=lines)
+        label = "تنبيه" if language == "ar" else "Note"
+        answer = "\n".join(f"{label}: {note}" for note in lines) + f"\n\n{answer}"
     for source in sources_list:
         source.pop("evidence_text")
 

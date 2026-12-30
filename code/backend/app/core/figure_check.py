@@ -4,7 +4,7 @@ Three narrow cases, each re-computed here rather than trusted: a calculation fro
 figures the answer has already cited, the same amount in another scale, and a small
 number the passage spells out in words.
 """
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from itertools import permutations
 import re
 
@@ -13,7 +13,7 @@ from app.core.report_library import norm
 
 _YEAR = re.compile(r"(?:19|20)\d{2}")
 _CALCULATION = re.compile(
-    r"نسب|فرق|فارق|زياد|زاد|ارتف|نمو|نما|انخف|تراجع|نقص|تغير|يعادل|تعادل|يمثل|تمثل|يشكل|تشكل|حصه|ضعف|اضعاف|اجمال|مجموع|"
+    r"[÷/×≈]|نسب|فرق|فارق|زياد|زاد|ارتف|نمو|نما|انخف|تراجع|نقص|تغير|يعادل|تعادل|يمثل|تمثل|يشكل|تشكل|حصه|ضعف|اضعاف|اجمال|مجموع|"
     r"share|ratio|percent|difference|increase|rose|grew|growth|decrease|decline|fell|change|total|sum|times|represent"
 )
 _SUM = re.compile(r"اجمال|مجموع|total|sum|combined")
@@ -22,7 +22,20 @@ _WORDS = {word: str(value) for value, group in enumerate((
     "واحد واحده one", "اثنان اثنين اثنتان اثنتين عامين two", "ثلاث ثلاثه three", "اربع اربعه four", "خمس خمسه five",
     "ست سته six", "سبع سبعه seven", "ثمان ثماني ثمانيه eight", "تسع تسعه nine", "عشر عشره ten"), 1)
     for word in group.split()}
+_PER = ((r"لكل (?:الف|1000)(?!\w)|per thousand", "1000"), (r"لكل عشره (?:الاف|الف)|per ten thousand", "10000"),
+        (r"لكل (?:مائه|مايه|مئه) الف|per hundred thousand", "100000"))
 _MAX_OPERANDS = 10
+_SENTENCE = re.compile(r"(?<=[.!؟?])\s+|\n+")
+_FORECAST = re.compile(r"متوقع|يتوقع|تتوقع|توقعات|expected|forecast|projected")
+_ESTIMATE = re.compile(r"توقع|تقدير|افتراض|سيناريو|expect|forecast|project|estimat")
+_QUARTER = re.compile(r"(?:ال|لل)ربع (الاول|الثاني|الثالث|الرابع)|(first|second|third|fourth) quarter|(?<!\w)(q[1-4])(?!\w)")
+_COMPARED = re.compile(r"مقارنه|السابق|السابقه|compared|previous")
+# A restriction printed with the figure, and the words that show the answer kept it.
+_RESTRICTIONS = {  # name: (printed, kept, looked for in the whole sentence rather than just around the figure)
+    "wholesale": (re.compile(r"اسعار الجمله|wholesale price"), re.compile(r"الجمله|wholesale"), True),
+    "inbound": (re.compile(r"(?:القادمين|الوافدين|الزوار|السياح) من الخارج|inbound"),
+                re.compile(r"الخارج|وافد|القادمين|دولي|inbound|international|abroad"), False),
+}
 
 
 def _plain(text: str) -> str:
@@ -31,8 +44,10 @@ def _plain(text: str) -> str:
 
 def spelled(text: str) -> set[str]:
     """Digits for the number words in a passage: 'سبع سنوات' supports '7 سنوات'."""
-    words = re.findall(r"[^\W\d_]+", _plain(text))
-    return {_WORDS[form] for word in words for form in (word, word[1:] if word[0] in "وبلف" else word) if form in _WORDS}
+    plain = _plain(text)
+    words = re.findall(r"[^\W\d_]+", plain)
+    per = {value for pattern, value in _PER if re.search(pattern, plain)}
+    return per | {_WORDS[form] for word in words for form in (word, word[1:] if word[0] in "وبلف" else word) if form in _WORDS}
 
 
 def _decimal(figure: str) -> Decimal | None:
@@ -59,11 +74,19 @@ def rescaled(claim: str, evidence: str, evidence_figures: set[str]) -> set[str]:
         if any(abs(other * other_scale / scale - value) <= unit / 2
                for other in printed for other_scale in scales if other_scale != scale):
             found.add(text.rstrip("0").rstrip(".") if "." in text else text)
-    return found
+    # "8.0 مليون" written out as 8,000,000.
+    spelled_out = {format((value * scale).normalize(), "f") for value, scale, _currency in amounts(evidence) if value}
+    return found | {figure for figure in re.findall(r"\d+", re.sub(r"(?<=\d)[,٬](?=\d{3})", "", claim))
+                    if len(figure) > 4 and figure in spelled_out}
 
 
-def derived(claim: str, missing: set[str], percents: set[str], operands: list[str]) -> set[str]:
-    """Figures of the claim that follow by one arithmetic step from already verified operands."""
+def derived(claim: str, missing: set[str], percents: set[str], operands: list[str],
+            corrections: dict[str, str] | None = None) -> set[str]:
+    """Figures of the claim that follow by one arithmetic step from already verified operands.
+
+    A share cut off instead of rounded (74.8 for 74.885) is accepted only when the caller
+    collects corrections, and is then reported with its rounded value.
+    """
     text = _plain(claim)
     if not missing or not _CALCULATION.search(text):
         return set()
@@ -90,4 +113,94 @@ def derived(claim: str, missing: set[str], percents: set[str], operands: list[st
             results.append(sum(values))
         if any(abs(result - target) <= unit / 2 for result in results):
             found.add(figure)
+        elif corrections is not None and figure in percents and _digits(figure) > 1:
+            cut = {result.quantize(unit, ROUND_HALF_UP) for result in results if 0 < result - target < unit}
+            if len(cut) == 1:
+                found.add(figure)
+                corrections[figure] = format(cut.pop(), "f")
     return found
+
+
+def _spots(figure: str, passage: str, read) -> list[tuple[str, str, str]]:
+    """Where a passage prints a figure: (whole sentence, the words just around it, the text before it)."""
+    spots, passed = [], ""
+    for sentence in _SENTENCE.split(passage):
+        if figure in read(sentence):
+            for match in re.finditer(r"\d[\d,٬٫.]*", sentence):
+                if figure in read(match[0].rstrip(".,")):
+                    spots.append((_plain(sentence), _plain(sentence[max(0, match.start() - 110):match.end() + 60]),
+                                  _plain(f"{passed} {sentence[:match.start()]}"[-400:])))
+        passed = f"{passed} {sentence}"[-400:]
+    return spots
+
+
+def wrong_year(figure: str, years: set[str], passages: list[tuple[str, str]], read) -> bool:
+    """True when every sentence printing the figure dates it to other years than the answer does."""
+    dated = []
+    for text, title in passages:
+        for sentence, _near, _before in _spots(figure, text, read):
+            printed = {item for item in read(sentence) if _YEAR.fullmatch(item)}
+            if not printed:
+                return False
+            if _COMPARED.search(sentence):
+                printed |= {item for item in read(title) if _YEAR.fullmatch(item)}
+            dated.append(printed)
+    return bool(years and dated) and not any(years & printed for printed in dated)
+
+
+def _quarter(before: str) -> str:
+    """The quarter a figure belongs to in running text: the last one named before it, unless a whole year follows it."""
+    found = list(_QUARTER.finditer(before))
+    if not found or "|" in before[found[-1].start():] or re.search(r"حتي|(?<!\w)الاجمالي(?!\w)", before[found[-1].start() - 12:]):
+        return ""
+    later = before[found[-1].end() + 20:]
+    return "" if _YEAR.search(later) else next(filter(None, found[-1].groups()))
+
+
+def scope_notes(claim: str, figures: list[str], setting: str, passages: list[tuple[str, str]], read) -> list[tuple[str, str]]:
+    """Restrictions the source prints with a figure that the answer left out: (restriction, figure)."""
+    stated, around = _plain(claim), _plain(f"{setting} {claim}")
+    forecast = _FORECAST.search(stated)
+    notes = []
+    for figure in figures:
+        spots = [spot for text, _title in passages for spot in _spots(figure, text, read)]
+        if not spots:
+            continue
+        shown = next((match[0].rstrip(".,") for match in re.finditer(r"\d[\d,٬٫.]*", claim)
+                      if figure in read(match[0].rstrip(".,"))), figure)
+        if (forecast and stated.find(_plain(shown)) > forecast.start()
+                and not any(_ESTIMATE.search(sentence) for sentence, _, _ in spots)):
+            notes.append(("recorded", shown))
+        quarters = {_quarter(before) for _, _, before in spots}
+        if len(quarters) == 1 and "" not in quarters and not _QUARTER.search(around):
+            notes.append((f"quarter:{quarters.pop()}", shown))
+        for name, (printed, kept, whole_sentence) in _RESTRICTIONS.items():
+            if not kept.search(around) and all(printed.search(sentence if whole_sentence else near) for sentence, near, _ in spots):
+                notes.append((name, shown))
+    return notes
+
+
+_NOTE_TEXT = {
+    "recorded": ("المصدر يذكر {} كقيمة مسجّلة، وليست متوقعة.", "The source reports {} as recorded, not as a forecast."),
+    "quarter": ("{} في المصدر عن {quarter} فقط، وليس عن السنة كاملة.", "In the source, {} covers {quarter} only, not the full year."),
+    "wholesale": ("{} في المصدر عن أسعار الجملة، وليس أسعار المستهلك.", "In the source, {} refers to wholesale prices, not consumer prices."),
+    "inbound": ("{} في المصدر عن القادمين من الخارج فقط، وليس الإجمالي.", "In the source, {} covers inbound visitors only, not the total."),
+}
+
+
+def describe(notes: list[tuple[str, str]], language: str) -> list[str]:
+    """One line per restriction, naming all the figures it applies to."""
+    grouped: dict[str, list[str]] = {}
+    for name, figure in notes:
+        if figure not in grouped.setdefault(name, []):
+            grouped[name].append(figure)
+    lines = []
+    for name, figures in grouped.items():
+        kind, _, quarter = name.partition(":")
+        ar = language == "ar"
+        listed = (" و" if ar else " and ").join(filter(None, [("، " if ar else ", ").join(figures[:-1]), figures[-1]]))
+        if ar and kind != "recorded":
+            listed = ("الرقم " if len(figures) == 1 else "الأرقام ") + listed
+        lines.append(_NOTE_TEXT[kind][0 if ar else 1].format(
+            listed, quarter=f"الربع {quarter.replace('الاول', 'الأول')}" if ar else quarter if quarter.startswith("q") else f"the {quarter} quarter"))
+    return lines
