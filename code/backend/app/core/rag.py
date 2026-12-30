@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 import sqlite3
 from dataclasses import dataclass
@@ -630,6 +631,7 @@ class _Claim:
     supported: bool
     figures: bool
     cited: bool
+    problem: str = ""
 
 
 _RATE_WORD = re.compile(r"[%٪]|نسب|معدل|المئة|المائة|percent|rate|share", re.IGNORECASE)
@@ -664,17 +666,20 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
         return set() if years else {year for year in _figures(ctx.document_title or "")
                                     if re.fullmatch(r"(?:19|20)\d{2}", year)}
 
-    def supported(part: str, claim: str, figures: set[str], citations: list[Citation]) -> bool:
+    def objection(part: str, claim: str, figures: set[str], citations: list[Citation]) -> str:
+        """Why the figures of a sentence cannot stand, or an empty string."""
         percents = _percent_figures(claim)
         if not citations:
             # A sentence that only repeats the asked year states no figure of its own. Otherwise it
             # must restate, or follow by arithmetic from, figures already cited in this answer.
             if figures <= requested_years | cited_years:
-                return True
+                return ""
             if re.search(r"تراوح|ranges? (?:from|between)|varies between", claim, re.IGNORECASE):
-                return False  # joins figures that may differ in unit or definition
+                return "it joins figures that may differ in unit, year or definition"
             missing = figures - set(proven) - requested_years
-            return not signed_figures(claim) and missing <= figure_check.derived(claim, missing, percents, proven, corrections)
+            if not signed_figures(claim) and missing <= figure_check.derived(claim, missing, percents, proven, corrections):
+                return ""
+            return "it states figures without a [Doc N] marker"
         printed, signed, printed_percents, passages = set(), set(), set(), []
         for citation in citations:
             ctx = by_key[(citation.document_id, citation.chunk_index)]
@@ -691,7 +696,7 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
                                           percents, [*proven, *stated], corrections)
         if (figures - printed - calculated or signed_figures(claim) - signed
                 or percents - printed_percents - calculated or claim_evidence.conflicts(claim, passages)):
-            return False
+            return "a figure, year, unit or calculation is not in the passage it cites"
         evidence = [(ctx.text, ctx.document_title or "") for ctx in
                     (by_key[(citation.document_id, citation.chunk_index)] for citation in citations)]
         values = [figure for figure in stated if not _ANY_YEAR.fullmatch(figure)]
@@ -699,11 +704,11 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
         years = ({figure for figure in figures if _ANY_YEAR.fullmatch(figure)}
                  or (heading_years if bullet else set()) or last_years or requested_years)
         if any(figure_check.wrong_year(figure, years, evidence, _printed_figures) for figure in values):
-            return False
+            return "the cited passage gives this figure for another year"
         if notes is not None:
             notes.extend(figure_check.scope_notes(claim, values, f"{query} {heading}", evidence, _printed_figures))
         proven.extend(stated)
-        return True
+        return ""
 
     claims = []
     for part in re.split(r"(?<=[.!؟?؛])\s+|\n+", attached):
@@ -712,8 +717,8 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
         claim = _CITATION_GROUP.sub("", part)
         figures = _figures(claim)
         citations = extract_citations(part, contexts)
-        claims.append(_Claim(part, not figures or supported(part, claim, figures, citations),
-                             bool(figures - requested_years), bool(citations)))
+        problem = objection(part, claim, figures, citations) if figures else ""
+        claims.append(_Claim(part, not problem, bool(figures - requested_years), bool(citations), problem))
         named = {figure for figure in figures if _ANY_YEAR.fullmatch(figure)}
         if claim.rstrip().endswith((":", "：")):
             heading, heading_years = claim, named or heading_years
@@ -723,6 +728,55 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
 
 def _has_unsupported_numeric_claim(answer: str, query: str, contexts: list[Context]) -> bool:
     return not all(claim.supported for claim in _check_claims(answer, query, contexts))
+
+
+@dataclass(frozen=True)
+class _Review:
+    """A draft answer with its citations resolved and every figure checked."""
+
+    answer: str
+    rejected: tuple[_Claim, ...]
+    notes: tuple[tuple[str, str], ...]
+    proven: frozenset[str]
+
+    @property
+    def issues(self) -> int:
+        return len(self.rejected) + len({name for name, _figure in self.notes})
+
+
+def _review(answer: str, query: str, contexts: list[Context]) -> _Review:
+    answer = resolve_citations(answer, query, contexts)
+    corrections: dict[str, str] = {}
+    _check_claims(answer, query, contexts, corrections=corrections)
+    for cut, rounded in corrections.items():
+        answer = re.sub(rf"(?<![\d.,]){re.escape(cut)}(?=\s*[%٪])", rounded, answer)
+    notes: list[tuple[str, str]] = []
+    claims = _check_claims(answer, query, contexts, notes=notes)
+    proven = {figure for claim in claims if claim.supported and claim.cited
+              for figure in _figures(_CITATION_GROUP.sub("", claim.text)) if not _ANY_YEAR.fullmatch(figure)}
+    return _Review(answer, tuple(claim for claim in claims if not claim.supported), tuple(notes), frozenset(proven))
+
+
+def _repair_request(question: str, review: _Review) -> str:
+    """Ask for one corrected version, naming only what the checks found."""
+    problems = [f"- {claim.text.strip()[:300]}\n  Problem: {claim.problem}." for claim in review.rejected[:8]]
+    problems += [f"- {line}" for line in figure_check.describe(list(review.notes), "en")]
+    return (
+        f"{question}\n\n## Draft answer\n\n{review.answer[:4000]}\n\n## Problems found in the draft\n\n" + "\n".join(problems)
+        + "\n\nWrite the corrected answer to the question, in the language of the question. Keep every correct part of the draft."
+        " Fix each problem from the context: use the printed figure with its own year, period, unit and scope."
+        " If the context has no figure for something, say it is not available instead of estimating it."
+        " Do not mention the draft or these problems."
+    )
+
+
+def _better(repaired: _Review, draft: _Review) -> bool:
+    """Accept a correction only when it has fewer problems and keeps most of the proven figures."""
+    return repaired.issues < draft.issues and len(repaired.proven) >= max(1, 0.7 * len(draft.proven))
+
+
+def answer_repair_enabled() -> bool:
+    return os.getenv("ANSWER_REPAIR", "1").lower() not in {"0", "false", "off"}
 
 
 def _keep_supported_claims(answer: str, query: str, contexts: list[Context], language: str) -> str | None:
@@ -2025,8 +2079,9 @@ async def rag_query(
     research_flow.event("context", included=[{"document": str(ctx.document_id), "chunk": ctx.chunk_index,
                         "page": ctx.source_page} for ctx in contexts])
     # Step 4-5: Generate answer
+    model_question = f"{asked}\n\n(The conversation topic: {query})" if continued else query
     response = await generate_answer(
-        query=f"{asked}\n\n(The conversation topic: {query})" if continued else query,
+        query=model_question,
         context=context_string,
         model=model,
         history=history,
@@ -2036,12 +2091,26 @@ async def rag_query(
     if not raw_answer.strip() or raw_answer.startswith("I'm sorry, I couldn't process your request right now. (Reason:"):
         raise LLMProviderError("No usable answer from language model")
     research_flow.event("generated", answer=raw_answer[:600], usage=response.get("usage", {}))
-    raw_answer = resolve_citations(raw_answer, query, contexts)
-
-    corrections: dict[str, str] = {}
-    _check_claims(raw_answer, query, contexts, corrections=corrections)
-    for cut, rounded in corrections.items():
-        raw_answer = re.sub(rf"(?<![\d.,]){re.escape(cut)}(?=\s*[%٪])", rounded, raw_answer)
+    review = _review(raw_answer, query, contexts)
+    if review.issues and answer_repair_enabled() and not (deferred is not None and not extract_citations(review.answer, contexts)):
+        # One attempt only, judged by the same checks. The draft stays when it is not clearly better.
+        research_flow.event("claims", draft=True, rejected=[claim.text[:160] for claim in review.rejected][:6])
+        try:
+            second = await generate_answer(query=_repair_request(model_question, review), context=context_string,
+                                           model=model, history=history)
+            repaired = _review(second.get("answer", ""), query, contexts)
+        except Exception as exc:
+            logger.warning("Answer repair failed: %s", type(exc).__name__)
+            research_flow.event("repair", accepted=False, error=type(exc).__name__)
+        else:
+            first, extra = response.get("usage") or {}, second.get("usage") or {}
+            usage = {key: (first.get(key) or 0) + (extra.get(key) or 0) for key in {*first, *extra}}
+            accepted = _better(repaired, review)
+            research_flow.event("repair", accepted=accepted, issues_before=review.issues, issues_after=repaired.issues,
+                                answer=repaired.answer[:600], usage=extra)
+            response = {**response, "usage": usage}
+            review = repaired if accepted else review
+    raw_answer = review.answer
     # Keep the verified sentences instead of rejecting a whole answer for one of them.
     if _has_unsupported_numeric_claim(raw_answer, query, contexts):
         partial = _keep_supported_claims(raw_answer, query, contexts, language)
