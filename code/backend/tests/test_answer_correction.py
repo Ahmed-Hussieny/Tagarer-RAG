@@ -28,7 +28,7 @@ async def test_better_correction_replaces_the_draft_and_its_tokens_are_counted()
     assert generate.await_count == 2 and result["usage"]["total_tokens"] == 17
     assert "غير متوفر" in result["answer"] and "1.8" not in result["answer"] and "بقية التفاصيل" not in result["answer"]
     request = generate.await_args.kwargs["query"]
-    assert "عسير 1.8 مليون" in request and "not in the passage" in request
+    assert "عسير 1.8 مليون" in request and "does not print 1.8" in request
 
 
 async def test_clean_answer_costs_one_call():

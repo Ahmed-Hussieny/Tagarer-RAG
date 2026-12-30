@@ -9,9 +9,11 @@ from itertools import permutations
 import re
 
 from app.core.claim_evidence import _SCALES, amounts
+from app.core import places
 from app.core.report_library import norm
 
 _YEAR = re.compile(r"(?:19|20)\d{2}")
+_YEAR_WORD = re.compile(r"(?<![\d.,])(?:19|20)\d{2}(?![\d.,]\d|\d)")
 _CALCULATION = re.compile(
     r"[÷/×≈]|نسب|فرق|فارق|زياد|زاد|ارتف|نمو|نما|انخف|تراجع|نقص|تغير|يعادل|تعادل|يمثل|تمثل|يشكل|تشكل|حصه|ضعف|اضعاف|اجمال|مجموع|"
     r"share|ratio|percent|difference|increase|rose|grew|growth|decrease|decline|fell|change|total|sum|times|represent"
@@ -32,6 +34,8 @@ _QUARTER = re.compile(r"(?:ال|لل)ربع (الاول|الثاني|الثال�
 _COMPARED = re.compile(r"مقارنه|السابق|السابقه|compared|previous")
 # A restriction printed with the figure, and the words that show the answer kept it.
 _RESTRICTIONS = {  # name: (printed, kept, looked for in the whole sentence rather than just around the figure)
+    "city": (re.compile(r"(?:توزيع|سكان|ترتيب) المدن|المدن (?:الاكثر|الاعلي|الاكبر)|(?:most populous|largest) cities"),
+             re.compile(r"مدينه|مدن|المدن|(?<!\w)cit(?:y|ies)(?!\w)"), True),
     "wholesale": (re.compile(r"اسعار الجمله|wholesale price"), re.compile(r"الجمله|wholesale"), True),
     "inbound": (re.compile(r"(?:القادمين|الوافدين|الزوار|السياح) من الخارج|inbound"),
                 re.compile(r"الخارج|وافد|القادمين|دولي|inbound|international|abroad"), False),
@@ -134,6 +138,45 @@ def _spots(figure: str, passage: str, read) -> list[tuple[str, str, str]]:
     return spots
 
 
+def _same(figure: str, printed: str, read) -> bool:
+    """The printed number is the figure, or the figure rounded into thousands, millions or billions."""
+    if figure in read(printed):
+        return True
+    value, target = _decimal(re.sub(r"[,٬]", "", printed).replace("٫", ".")), _decimal(figure)
+    if value is None or target is None or value < 1000 or _digits(figure) < 3:
+        return False
+    half = Decimal(1).scaleb(target.as_tuple().exponent) / 2
+    return any(abs(value / scale - target) <= half for scale in (10**3, 10**6, 10**9))
+
+
+def misdated(figure: str, claim: str, passages: list[tuple[str, str]], read) -> bool:
+    """True when the answer puts "in 2010" right before a figure that the source dates otherwise.
+
+    Needed when both sentences name both years, as in "32.2m in 2022, up 34% since 2010".
+    Only running text is judged: a chart's years follow its values.
+    """
+    spot = next((match for match in re.finditer(r"\d[\d,٬٫.]*", claim) if figure in read(match[0].rstrip(".,"))
+                 and not _YEAR.fullmatch(match[0].rstrip(".,"))), None)
+    before = _YEAR_WORD.findall(claim[:spot.start()]) if spot else []
+    if not before:
+        return False
+    judged = False
+    for text, _title in passages:
+        for sentence in _SENTENCE.split(text):
+            if len(re.findall(r"\d[\d,٬٫.]*", sentence)) > 10:
+                if any(_same(figure, match[0].rstrip(".,"), read) for match in re.finditer(r"\d[\d,٬٫.]*", sentence)):
+                    return False
+                continue
+            for match in re.finditer(r"\d[\d,٬٫.]*", sentence):
+                if _YEAR.fullmatch(match[0].rstrip(".,")) or not _same(figure, match[0].rstrip(".,"), read):
+                    continue
+                earlier = _YEAR_WORD.findall(sentence[:match.start()])
+                if not earlier or before[-1] in earlier or before[-1] in sentence[match.end():match.end() + 40]:
+                    return False
+                judged = True
+    return judged
+
+
 def wrong_year(figure: str, years: set[str], passages: list[tuple[str, str]], read) -> bool:
     """True when every sentence printing the figure dates it to other years than the answer does."""
     dated = []
@@ -166,6 +209,11 @@ def scope_notes(claim: str, figures: list[str], setting: str, passages: list[tup
         spots = [spot for text, _title in passages for spot in _spots(figure, text, read)]
         if not spots:
             continue
+        own = [spot for spot in spots if not places.foreign(spot[2][-60:], around)]
+        if not own:
+            notes.append(("foreign", figure))
+            continue
+        spots = own
         shown = next((match[0].rstrip(".,") for match in re.finditer(r"\d[\d,٬٫.]*", claim)
                       if figure in read(match[0].rstrip(".,"))), figure)
         if (forecast and stated.find(_plain(shown)) > forecast.start()
@@ -200,7 +248,31 @@ def unordered(question: str, items: list[str]) -> str:
     return next((below[1] for above, below in zip(values, values[1:]) if below[0] > above[0]), "")
 
 
+_REALIZED = {"تصل": "وصلت", "يصل": "وصل", "تبلغ": "بلغت", "يبلغ": "بلغ", "ينمو": "نما", "تنمو": "نمت", "يرتفع": "ارتفع",
+             "ترتفع": "ارتفعت", "ينخفض": "انخفض", "تنخفض": "انخفضت", "يسجل": "سجل", "تسجل": "سجلت"}
+_AR_FORECAST = re.compile(r"(?:من المتوقع|يُ?توقع|تُ?توقع)\s+أن\s+(" + "|".join(_REALIZED) + r")(?!\w)")
+
+
+def amend(claim: str, notes: list[tuple[str, str]], arabic: bool) -> str:
+    """Correct a sentence from the source instead of warning about it: a recorded value is not a
+    forecast, and a quarterly value names its quarter. Other restrictions cannot be fixed by wording."""
+    for name, shown in notes:
+        kind, _, quarter = name.partition(":")
+        if kind == "recorded" and arabic:
+            claim = _AR_FORECAST.sub(lambda match: _REALIZED[match[1]], claim)
+        elif kind == "quarter" and arabic:
+            label = f"(الربع {quarter.replace('الاول', 'الأول')})"
+            at = claim.find(shown)
+            stop = re.compile(r"\s*(?:\[Doc|[،,؛.!؟](?!\d)|$|\n)").search(claim, at + len(shown)) if at >= 0 else None
+            if stop and label not in claim:
+                claim = f"{claim[:stop.start()]} {label}{claim[stop.start():]}"
+    return claim
+
+
 _NOTE_TEXT = {
+    "foreign": ("{} في المصدر عن دولة أخرى.", "In the source, {} belongs to another country. Name it, or leave the figure out."),
+    "city": ("{} في المصدر عن المدينة، وليس عن المنطقة الإدارية.",
+             "In the source, {} belongs to a city, not to a region. If regions were asked, remove it and say that fewer are available."),
     "order": ("القائمة ليست مرتبة تنازليًا عند {}، وقد تضم عنصرًا من نوع مختلف عن المطلوب.",
               "The list is not in descending order at {}. An item may not be the kind of thing asked for, such as a city in a list of regions; "
               "remove it, and say if fewer items than requested are available."),

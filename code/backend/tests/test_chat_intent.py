@@ -101,7 +101,8 @@ async def test_invented_person_count_is_replaced_by_cited_household_evidence(mon
     }))
     result = await rag.rag_query("كم عدد الأشخاص الذين يملكون منازل؟")
     assert "12.5" not in result["answer"]
-    assert "٢٫٥ مليون أسرة" in result["answer"]
+    # The supported opening ("households: 2.5 million") stays; the invented person count goes.
+    assert "عدد الأسر 2.5 مليون" in result["answer"]
     assert result["sources"][0]["page"] == 6
     assert "evidence_text" not in result["sources"][0]
 

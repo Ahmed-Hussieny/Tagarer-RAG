@@ -13,7 +13,7 @@ def _check(answer, question, contexts):
     corrections, notes = {}, []
     answer = rag.resolve_citations(answer, question, contexts)
     claims = rag._check_claims(answer, question, contexts, corrections=corrections, notes=notes)
-    return [claim.supported for claim in claims], figure_check.describe(notes, "ar"), corrections
+    return [claim.supported for claim in claims], figure_check.describe([(name, figure) for _part, name, figure in notes], "ar"), corrections
 
 
 CENSUS = _ctx("تعداد 2022 الذكور 19,678,595 (%61.2) الإناث 12,496,629 (%38.8) السعوديين الإناث 9,358,131 (%49.8)")
@@ -74,17 +74,38 @@ def test_rate_per_thousand_and_mixed_units():
 
 
 @pytest.mark.parametrize("page, answer, question, expected", [
-    ("حققت رقماً قياسياً في إنفاق الزوار القادمين من الخارج؛ فقد سجل إنفاق السياح في عام 2024م نحو 153.6 مليار ريال",
-     "إجمالي الإنفاق السياحي عام 2024 بلغ 153.6 مليار ريال [Doc 1].", "كم إجمالي الإنفاق السياحي عام 2024؟", "من الخارج"),
     ("شهدت المدن في الربع الثاني من عام 2024م نمواً في الصفقات جدة عدد المعاملات 9,392 القيمة 14.5 مليار",
-     "في عام 2024 بلغت قيمة صفقات جدة 14.5 مليار [Doc 1].", "قارن بين الرياض وجدة عام 2024", "الربع الثاني"),
+     "في عام 2024 بلغت قيمة صفقات جدة 14.5 مليار [Doc 1].", "قارن بين الرياض وجدة عام 2024", "14.5 مليار (الربع الثاني) [Doc 1]"),
     ("واستمر النمو في عام 2024، ليصل معدل التملك إلى نحو 65.4% بنهاية العام",
-     "من المتوقع أن تصل النسبة إلى 65.4% بنهاية 2024 [Doc 1].", "نسبة التملك؟", "وليست متوقعة"),
-    ("معدل تضخم الرقم القياسي لأسعار الجملة 2024 الأول 3.7", "بلغ التضخم 3.7% في 2024 [Doc 1].", "التضخم 2024؟", "الجملة"),
+     "من المتوقع أن تصل النسبة إلى 65.4% بنهاية 2024 [Doc 1].", "نسبة التملك؟", "وصلت النسبة إلى 65.4%"),
 ])
-def test_dropped_restriction_is_stated(page, answer, question, expected):
-    supported, notes, _ = _check(answer, question, [_ctx(page)])
-    assert supported == [True] and len(notes) == 1 and expected in notes[0]
+def test_dropped_restriction_is_corrected_from_the_source(page, answer, question, expected):
+    review = rag._review(answer, question, [_ctx(page)])
+    assert not review.rejected and expected in review.answer
+
+
+@pytest.mark.parametrize("page, answer, question", [
+    ("حققت رقماً قياسياً في إنفاق الزوار القادمين من الخارج؛ فقد سجل إنفاق السياح في عام 2024م نحو 153.6 مليار ريال",
+     "إجمالي الإنفاق السياحي عام 2024 بلغ 153.6 مليار ريال [Doc 1].", "كم إجمالي الإنفاق السياحي عام 2024؟"),
+    ("معدل تضخم الرقم القياسي لأسعار الجملة 2024 الأول 3.7", "بلغ التضخم 3.7% في 2024 [Doc 1].", "التضخم 2024؟"),
+])
+def test_figure_of_another_indicator_or_scope_is_removed(page, answer, question):
+    review = rag._review(answer, question, [_ctx(page)])
+    assert len(review.rejected) == 1 and rag._keep_supported_claims(review.answer, question, [_ctx(page)], "ar") is None
+
+
+def test_supported_opening_of_a_rejected_sentence_is_kept():
+    page = _ctx("بلغ عدد السكان 32,175,224 في تعداد 2022", "تعداد 2022")
+    answer = "• بحلول عام 2022، بلغ العدد 32,175,224 نسمة، مما يعني زيادة قدرها 6,805,224 نسمة منذ 2010 [Doc 1]."
+    kept = rag._keep_supported_claims(answer, "كيف تغير السكان من 2010 إلى 2024؟", [page], "ar")
+    assert "32,175,224" in kept and "6,805,224" not in kept
+
+
+def test_marker_at_the_end_of_a_paragraph_covers_it_and_vision_2030_is_a_name():
+    page = _ctx("استقبال أكثر من 100 مليون سائح خلال عام 2023م، وقد تحقق الهدف قبل الموعد بسبع سنوات")
+    answer = "نعم، تحقق مستهدف 100 مليون سائح في عام 2023 قبل الموعد بسبع سنوات. وهذا يعكس أهداف رؤية المملكة 2030 [Doc 1]."
+    assert not rag._review(answer, "هل تحقق مستهدف 100 مليون سائح؟", [page]).rejected
+    assert rag._review(answer.replace("بسبع", "بعد 12"), "هل تحقق مستهدف 100 مليون سائح؟", [page]).rejected
 
 
 @pytest.mark.parametrize("page, answer, question", [
@@ -140,3 +161,31 @@ def test_plain_inflation_question_prefers_consumer_prices():
     trade = "معدل التضخم في تجارة الجملة والتجزئة 2024 نسبة 3.3 و1.6"
     assert score("معدل التضخم 2024؟", wholesale) < score("معدل التضخم 2024؟", trade)
     assert not page_index.Query("تضخم أسعار الجملة 2024").consumer_prices
+
+
+GROWTH = [
+    _ctx("أظهرت نتائج تعداد السعودية 2022 أن إجمالي عدد السكان ارتفع منذ تعداد 2010* بما يعادل 8.2 مليون نسمة وذلك بنسبة (34.2%).", key="a"),
+    _ctx("- أظهرت نتائج تعداد السعودية 2022 أن إجمالي عدد السكان بلغ 32,175,224 مليون نسمة، بزيادة نسبية بلغت %34.2 مقارنة بتعداد عام 2010.", key="b"),
+]
+
+
+@pytest.mark.parametrize("answer, supported", [
+    ("في عام 2010 كان عدد السكان حوالي 32.2 مليون نسمة وفق تعداد 2022، وارتفع بمقدار 8.2 مليون [Doc 1]، [Doc 2].", False),
+    ("في عام 2010، كان العدد 32,175,224 نسمة وفقًا لتعداد 2022 [Doc 2].", False),
+    ("بين عامي 2010 و2022 ارتفع السكان بمقدار 8.2 مليون (34.2%)، حيث بلغ العدد في 2022 حوالي 32.2 مليون [Doc 1][Doc 2].", True),
+    ("بلغ عدد السكان 32,175,224 في 2022 بزيادة 34.2% عن 2010 [Doc 2].", True),
+])
+def test_figure_beside_the_wrong_one_of_two_years(answer, supported):
+    assert _check(answer, "كيف تغير السكان بين 2010 و2024؟", GROWTH)[0] == [supported]
+
+
+def test_chart_with_years_after_values_is_left_alone():
+    page = _ctx("نسبة التملك 70% 2030 65.4% 2024 63.74% 2023 47% 2016 63% مستهدف العام واستمر النمو في عام 2024 ليصل إلى 65.4%")
+    assert _check("ارتفعت من 47% في عام 2016 إلى 65.4% في 2024 [Doc 1].", "نسبة التملك؟", [page])[0] == [True]
+
+
+def test_city_figure_is_not_presented_as_a_region():
+    page = _ctx("الشكل 13: توزيع المدن الأكثر كثافة سكانية الرياض 6,924,566 جدة 3,712,917 حائل 535,065")
+    notes = _check("• حائل: 535,065 نسمة [Doc 1].", REGIONS, [page])[1]
+    assert notes == ["الرقم 535,065 في المصدر عن المدينة، وليس عن المنطقة الإدارية."]
+    assert _check("• مدينة حائل: 535,065 نسمة [Doc 1].", "ما أكثر المدن سكانا؟", [page])[1] == []

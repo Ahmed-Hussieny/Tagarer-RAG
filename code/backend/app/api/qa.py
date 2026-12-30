@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import ClaimsUser, get_current_user
 from app.core.config import settings
+from app.core import build_info
 from app.core.credit_usage import charge_answer, deduct_query_credits
 from app.core.database import get_db
 from app.core.embeddings import generate_embedding
@@ -101,6 +102,8 @@ async def ask(
     # only in a number ("Q1 2026" vs "Q3 2026" embed almost identically) from replaying answers.
     cache_params = {
         "evidence_version": 6 if page_index_enabled() else 5 if body.use_hybrid and page_evidence_enabled() else 4,
+        # Answers of another build were checked by other rules, so they are never replayed.
+        "build": build_info.code(),
         "numbers": re.findall(r"\d+", body.query),
         "lang": body.lang,
         "top_k": body.top_k,

@@ -11,7 +11,7 @@ import re
 import sqlite3
 import time
 
-from app.core import library_store as library
+from app.core import build_info, library_store as library
 from app.core.report_library import norm
 
 _log = logging.getLogger(__name__)
@@ -119,7 +119,7 @@ def audited(func):
                 _log.info(
                     "research_trace %s",
                     json.dumps(
-                        {"ms": round((time.monotonic() - start) * 1000), "events": events},
+                        {"build": build_info.code(), "ms": round((time.monotonic() - start) * 1000), "events": events},
                         ensure_ascii=False,
                         default=str,
                     ),

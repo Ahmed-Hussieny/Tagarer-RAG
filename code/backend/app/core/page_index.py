@@ -178,6 +178,9 @@ according latest report reports find give me tell number value between during as
 """).split())
 # "Inflation" alone means consumer prices; wholesale tables use the same words.
 _INFLATION, _WHOLESALE, _CONSUMER = (stem(word) for word in ("التضخم", "الجملة", "المستهلك"))
+_CONTENTS = tuple(tuple(tokens(text)) for text in (
+    "المحتويات", "قائمة الاشكال", "قائمة الجداول", "فهرس الاشكال", "فهرس الجداول", "فهرس المحتويات", "list of figures", "list of tables",
+    "table of contents", "contents page"))
 _ORDINALS = (("first", "الاول"), ("second", "الثاني"), ("third", "الثالث"), ("fourth", "الرابع"))
 _QUARTER_WORD = re.compile(r"(?<!\w)q([1-4])(?!\w)")
 _LATEST = re.compile(r"احدث|اخر |الاخيره|latest|most recent")
@@ -188,7 +191,7 @@ _ISSUERS = re.compile(
 _POOL = 260
 _WEAK = 0.35  # share of pages above which a term cannot nominate on its own
 # Reranking weights. A sweep on the development questions showed no sensitive weight.
-_W = {"title": 0.8, "window": 0.9, "adjacent": 0.35, "year_body": 0.35, "year_title": 0.3, "no_number": 0.4, "wholesale": 0.6}
+_W = {"title": 0.8, "window": 0.9, "adjacent": 0.35, "year_body": 0.35, "year_title": 0.3, "no_number": 0.4, "wholesale": 0.6, "contents": 0.8}
 # Multi-country aggregates are common words here, yet a national figure never answers them.
 _AGGREGATE = {tuple(tokens(name)) for name in ("gcc", "مجلس التعاون", "world", "العالم")}
 
@@ -330,6 +333,9 @@ def _score(query, weights, words, title_words, title_years, issuer) -> tuple[flo
         score += _W["year_body"] * in_body + (_W["year_title"] if in_title else 0)
         if not in_body and not in_title:
             score -= 0.5
+    # A contents page repeats every title of the report and holds none of its figures.
+    if any(tuple(words[start:start + len(phrase)]) == phrase for phrase in _CONTENTS for start in range(min(40, len(words)))):
+        score -= _W["contents"]
     if query.consumer_prices:
         # "أسعار الجملة" / "لأسعار الجملة", but not "تجارة الجملة".
         priced = [after for before, after in zip(words, words[1:]) if before.endswith("اسعار")]
@@ -487,7 +493,10 @@ def contexts(question: str, rows: list[dict], *, budget: int, count_tokens) -> l
         size = count_tokens(text)
         if size > cap:
             unit = _UNIT.search(text)
-            text = _focus(query, weights, text, cap - 12 if unit else cap, count_tokens)
+            room = cap - 12 if unit else cap
+            # Running text only: a table must keep its rows and header together.
+            text = ("|" not in text and room < 0.45 * size and _spans(query, weights, text, room, count_tokens)
+                    or _focus(query, weights, text, room, count_tokens))
             if unit and unit[0] not in text:
                 text = f"{unit[0]} {text}"  # the table's unit is printed once, above the rows kept here
             size = count_tokens(text)
@@ -509,6 +518,26 @@ def _segments(text: str) -> list[str]:
         words = sentence.split()
         parts.extend(" ".join(words[i:i + 28]) for i in range(0, len(words), 28))
     return parts
+
+
+def _spans(query, weights, text, cap, count_tokens) -> str:
+    """For a small share of the budget: the best separate sentences, in page order, instead of one window."""
+    parts = [part for part in re.split(r"(?<=[.!؟?؛])\s+|\n+", text) if part.strip()]
+    ranked = []
+    for position, part in enumerate(parts):
+        words = tokens(part)
+        where = _positions(words)
+        units = {n for n, unit in enumerate(query.units) if _hits(unit, words, where)}
+        numbers = any(word[0].isdigit() and not _YEAR.fullmatch(word) for word in words)
+        if units and (numbers or not query.numeric):
+            value = sum(weights[n][0] for n in units) + 1.5 * sum(year in where for year in query.years) + 0.6 * numbers
+            ranked.append((value, position, count_tokens(part) + 2))
+    chosen, used = [], 0
+    for _value, position, size in sorted(ranked, key=lambda item: (-item[0], item[1])):
+        if used + size <= cap:
+            chosen.append(position)
+            used += size
+    return " … ".join(parts[position].strip() for position in sorted(chosen))
 
 
 def _focus(query, weights, text, cap, count_tokens) -> str:

@@ -23,7 +23,7 @@ from app.core.llm import LLMBusyError, LLMProviderError, create_llm
 from app.core.nlp import count_tokens, detect_language, truncate_tokens
 from app.core import claim_evidence
 from app.core import demographic_evidence, economic_evidence, indicators, page_evidence, page_index, table_research, research_flow
-from app.core import conversation, figure_check, report_listing
+from app.core import conversation, figure_check, ranking, report_listing, source_conflicts
 from app.core.comparison import compare, comparison_request
 from app.core.report_library import norm as normalize_report_text
 from app.core.research import different_period_lengths, plan_research, select_evidence
@@ -401,6 +401,20 @@ def resolve_citations(answer: str, query: str, contexts: list[Context]) -> str:
     else:
         loose = _CARD_MARKER.sub(label, _LOOSE_CITATION.sub(label, answer))
     loose = re.sub(rf"([.!؟?])[ \t]+({_CITATION_GROUP.pattern})", r" \2\1", loose, flags=re.IGNORECASE)
+    # A marker that closes a paragraph covers the uncited sentences before it; they are checked against it.
+    covered = []
+    for paragraph in re.split(r"(\n+)", loose):
+        groups = [match[0] for match in _CITATION_GROUP.finditer(paragraph)]
+        if len(set(groups)) == 1 and paragraph.rstrip(" .!؟?").endswith(groups[0]):
+            pieces = _CLAIM_BREAK.split(paragraph)
+            for index in range(0, len(pieces) - 2, 2):
+                if _figures(pieces[index]) and not extract_citations(pieces[index], contexts):
+                    body = pieces[index].rstrip()
+                    stop = body[-1] if body[-1:] in tuple(".!؟?؛") else ""
+                    pieces[index] = f"{body.removesuffix(stop)} {groups[0]}{stop}"
+            paragraph = "".join(pieces)
+        covered.append(paragraph)
+    loose = "".join(covered)
     asked = _figures(query)
     passages = [(_printed_figures(ctx.text), set(page_index.tokens(f"{ctx.document_title} {ctx.text}"))) for ctx in contexts]
     parts = _CLAIM_BREAK.split(loose)
@@ -557,6 +571,31 @@ def generate_snippet(
     return focused
 
 
+def evidence_snippet(text: str, query: str, answer: str, max_chars: int = 420) -> str:
+    """An excerpt that shows the figures of the answer. The best single passage often holds only some of them."""
+    snippet = generate_snippet(text, f"{query}\n{answer}", max_chars=max_chars)
+    clean = " ".join(strip_ocr_page_markers(text).split())
+    stated = {figure for figure in _figures(_CARD_MARKER.sub("", answer)) if not re.fullmatch(r"(?:19|20)\d{2}|\d", figure)}
+    spots = {}
+    for match in re.finditer(r"\d[\d,٬٫.]*", clean):
+        for figure in _figures(match[0].rstrip(".,")) & stated:
+            spots.setdefault(figure, match)
+    if len(spots) < 2 or set(spots) <= _printed_figures(snippet):
+        return snippet
+    # Equal room for each figure, joined where the pieces touch.
+    room = max(24, (max_chars - 3 * len(spots)) // (2 * len(spots)) - 8)
+    pieces: list[list[int]] = []
+    for match in sorted(spots.values(), key=lambda item: item.start()):
+        start, stop = max(0, match.start() - room), min(len(clean), match.end() + room // 2)
+        start = clean.rfind(" ", 0, start) + 1 if start else 0
+        stop = (clean.find(" ", stop) + 1 or len(clean) + 1) - 1
+        if pieces and start <= pieces[-1][1]:
+            pieces[-1][1] = max(stop, pieces[-1][1])
+        else:
+            pieces.append([start, stop])
+    return " … ".join(clean[start:stop] for start, stop in pieces)[:max_chars + 80]
+
+
 _NUMBER_TRANSLATION = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬", "01234567890123456789.,")
 
 
@@ -576,6 +615,8 @@ def _figures(text: str) -> set[str]:
     text = re.sub(r"(?m)^\s*[0-9]{1,2}[.)]\s+", "", text)
     # The "× 100" of a percentage formula is not a figure of the answer.
     text = re.sub(r"[×*]\s*100(?![\d.,])", " ", text)
+    # "رؤية 2030" names a programme, not a period.
+    text = re.sub(r"((?:رؤية|رؤيه|Vision)(?:\s+(?:المملكة|السعودية|Saudi))*)\s+2030", r"\1", text)
     text = _ungroup(text)
     return {figure.replace(",", ".").rstrip("0").rstrip(".") if re.search(r"[.,]", figure) else figure
             for figure in re.findall(r"\d+(?:[.,]\d+)?", text)}
@@ -639,7 +680,7 @@ _ANY_YEAR = re.compile(r"(?:19|20)\d{2}")
 
 
 def _check_claims(answer: str, query: str, contexts: list[Context], *, corrections: dict[str, str] | None = None,
-                  notes: list[tuple[str, str]] | None = None) -> list[_Claim]:
+                  notes: list[tuple[str, str, str]] | None = None) -> list[_Claim]:
     """Check each sentence's figures against the passages cited with that sentence."""
     # Keep citations placed just after end punctuation attached to the claim.
     marker = _CITATION_GROUP.pattern
@@ -696,17 +737,27 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
                                           percents, [*proven, *stated], corrections)
         if (figures - printed - calculated or signed_figures(claim) - signed
                 or percents - printed_percents - calculated or claim_evidence.conflicts(claim, passages)):
-            return "a figure, year, unit or calculation is not in the passage it cites"
+            absent = ", ".join(sorted(figures - printed - calculated))
+            years = ", ".join(sorted({figure for figure in printed if _ANY_YEAR.fullmatch(figure)} - requested_years)[:8])
+            return ("the cited passage does not print " + (absent or "this unit, sign or calculation")
+                    + (f" (years it does print: {years})" if years and _ANY_YEAR.search(absent) else ""))
         evidence = [(ctx.text, ctx.document_title or "") for ctx in
                     (by_key[(citation.document_id, citation.chunk_index)] for citation in citations)]
         values = [figure for figure in stated if not _ANY_YEAR.fullmatch(figure)]
         bullet = bool(re.match(r"\s*(?:[•\-*–]|\d{1,2}[.)])\s*", part))
         years = ({figure for figure in figures if _ANY_YEAR.fullmatch(figure)}
                  or (heading_years if bullet else set()) or last_years or requested_years)
+        moved = [figure for figure in figures if not _ANY_YEAR.fullmatch(figure)
+                 and figure_check.misdated(figure, claim, evidence, _printed_figures)]
+        if moved:
+            return f"the cited passage gives {', '.join(sorted(moved))} for another year than the one named beside it"
         if any(figure_check.wrong_year(figure, years, evidence, _printed_figures) for figure in values):
             return "the cited passage gives this figure for another year"
+        found = figure_check.scope_notes(claim, values, f"{query} {heading}", evidence, _printed_figures)
         if notes is not None:
-            notes.extend(figure_check.scope_notes(claim, values, f"{query} {heading}", evidence, _printed_figures))
+            notes.extend((part, name, figure) for name, figure in found)
+        if found:
+            return figure_check.describe(found, "en")[0].rstrip(".")
         proven.extend(stated)
         return ""
 
@@ -727,7 +778,7 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
         larger = figure_check.unordered(query, [_CITATION_GROUP.sub("", claim.text) for claim in claims
                                                 if claim.supported and claim.figures and re.match(r"\s*(?:[•\-*]|\d{1,2}[.)])\s", claim.text)])
         if larger:
-            notes.append(("order", larger))
+            notes.append(("", "order", larger))
     return claims
 
 
@@ -741,12 +792,12 @@ class _Review:
 
     answer: str
     rejected: tuple[_Claim, ...]
-    notes: tuple[tuple[str, str], ...]
+    unordered: bool
     proven: frozenset[str]
 
     @property
     def issues(self) -> int:
-        return len(self.rejected) + len({name for name, _figure in self.notes})
+        return len(self.rejected) + self.unordered
 
 
 def _review(answer: str, query: str, contexts: list[Context]) -> _Review:
@@ -755,17 +806,26 @@ def _review(answer: str, query: str, contexts: list[Context]) -> _Review:
     _check_claims(answer, query, contexts, corrections=corrections)
     for cut, rounded in corrections.items():
         answer = re.sub(rf"(?<![\d.,]){re.escape(cut)}(?=\s*[%٪])", rounded, answer)
-    notes: list[tuple[str, str]] = []
+    notes: list[tuple[str, str, str]] = []
+    _check_claims(answer, query, contexts, notes=notes)
+    arabic = bool(re.search("[ء-ي]", answer))
+    for part in dict.fromkeys(part for part, _name, _figure in notes if part):
+        amended = figure_check.amend(part, [(name, figure) for owner, name, figure in notes if owner == part], arabic)
+        answer = answer.replace(part, amended)
+    notes = []
     claims = _check_claims(answer, query, contexts, notes=notes)
     proven = {figure for claim in claims if claim.supported and claim.cited
               for figure in _figures(_CITATION_GROUP.sub("", claim.text)) if not _ANY_YEAR.fullmatch(figure)}
-    return _Review(answer, tuple(claim for claim in claims if not claim.supported), tuple(notes), frozenset(proven))
+    return _Review(answer, tuple(claim for claim in claims if not claim.supported),
+                   any(name == "order" for _part, name, _figure in notes), frozenset(proven))
 
 
 def _repair_request(question: str, review: _Review) -> str:
     """Ask for one corrected version, naming only what the checks found."""
     problems = [f"- {claim.text.strip()[:300]}\n  Problem: {claim.problem}." for claim in review.rejected[:8]]
-    problems += [f"- {line}" for line in figure_check.describe(list(review.notes), "en")]
+    if review.unordered:
+        problems.append("- The list is not in descending order. Every item must be the kind of thing asked for; "
+                        "remove the others and say if fewer are available.")
     return (
         f"{question}\n\n## Draft answer\n\n{review.answer[:4000]}\n\n## Problems found in the draft\n\n" + "\n".join(problems)
         + "\n\nWrite the corrected answer to the question, in the language of the question. Keep every correct part of the draft."
@@ -784,11 +844,21 @@ def answer_repair_enabled() -> bool:
     return os.getenv("ANSWER_REPAIR", "1").lower() not in {"0", "false", "off"}
 
 
+def _supported_opening(sentence: str, query: str, contexts: list[Context]) -> str:
+    """The longest opening of a rejected sentence that stands on its own: what comes before ", which means ..."."""
+    markers = " ".join(dict.fromkeys(match[0] for match in _CITATION_GROUP.finditer(sentence)))
+    body = _CITATION_GROUP.sub("", sentence).rstrip(" .!؟?\n")
+    for comma in reversed([match.start() for match in re.finditer(r"[،؛](?!\d)|,(?!\d)", body)]):
+        opening = f"{body[:comma].rstrip()} {markers}."
+        checked = _check_claims(opening, query, contexts)
+        if len(checked) == 1 and checked[0].supported and checked[0].figures:
+            return opening
+    return ""
+
+
 def _keep_supported_claims(answer: str, query: str, contexts: list[Context], language: str) -> str | None:
     """Drop only the unsupported sentences. None when no cited figure survives."""
     claims = _check_claims(answer, query, contexts)
-    if not any(claim.supported and claim.cited and claim.figures for claim in claims):
-        return None
     kept = []
     for index, claim in enumerate(claims):
         # "هذا الارتفاع ..." has no subject left once the sentence before it is removed.
@@ -799,6 +869,12 @@ def _keep_supported_claims(answer: str, query: str, contexts: list[Context], lan
             later.supported and later.cited for later in claims[index + 1:index + 2])
         if claim.supported and (claim.cited or claim.figures or heading or _NO_EVIDENCE.search(claim.text)):
             kept.append(claim.text)
+        elif not claim.supported and claim.cited:
+            clause = _supported_opening(claim.text, query, contexts)
+            if clause:
+                kept.append(clause)
+    if not any(claim.cited and claim.figures for text in kept for claim in _check_claims(text, query, contexts)):
+        return None
     # The sentence that a leading "therefore" refers to may be the one removed.
     kept[0] = re.sub(r"^\s*(?:لذا|لذلك|وبالتالي|بالتالي|إذن|ومن ثم|وعليه|Therefore|Thus|Hence|So)\s*[،,]?\s*", "", kept[0])
     note = ("لم أتمكن من توثيق بقية التفاصيل." if language == "ar" else "I could not verify the remaining details.")
@@ -1731,6 +1807,15 @@ async def rag_query(
             research_flow.event("route", intent="latest_reports")
             return listing
 
+    if user_id and not report_id and library.DEFAULT.is_file():
+        try:
+            ranked = await asyncio.to_thread(ranking.answer, query, language)
+        except sqlite3.DatabaseError:
+            ranked = None
+        if ranked:
+            research_flow.event("route", intent="computed_ranking")
+            return ranked
+
     # Full-document requests need an explicit title lookup and every ordered
     # chunk; semantic top-k search is designed for factual questions instead.
     study_request = research_flow.is_study(query)
@@ -2124,11 +2209,16 @@ async def rag_query(
         if partial:
             raw_answer = partial
             research_flow.event("validation", decision="partial", reason="unsupported_numeric_claim")
+    # Two sources that disagree are both shown; the reader sees that the figure is contested.
+    disagreements = [line for line in source_conflicts.find(raw_answer, contexts)
+                     if not _has_unsupported_numeric_claim(line, query, contexts)] if extract_citations(raw_answer, contexts) else []
+    if disagreements:
+        research_flow.event("source_conflict", found=disagreements)
+        raw_answer = "\n\n".join([raw_answer.rstrip(), *disagreements])
     # Step 6: Extract citations
     citations = extract_citations(raw_answer, contexts)
     answer = format_answer_for_display(raw_answer)
-    scope_notes: list[tuple[str, str]] = []
-    verified = all(claim.supported for claim in _check_claims(raw_answer, query, contexts, notes=scope_notes))
+    verified = not _has_unsupported_numeric_claim(raw_answer, query, contexts)
     use_excerpt = not verified
     if deferred is not None and not citations:
         research_flow.event("abstained", reason="retry_has_no_citations")
@@ -2165,9 +2255,7 @@ async def rag_query(
                 "document_name": c.document_name,
                 "document_title": c.document_title,
                 "chunk_index": c.chunk_index,
-                "snippet": generate_snippet(
-                    evidence_text, f"{query}\n{answer}", max_chars=420,
-                ),
+                "snippet": evidence_snippet(evidence_text, query, answer),
                 "evidence_text": evidence_text,
                 "page": c.source_page,
                 "score": c.score,
@@ -2210,11 +2298,6 @@ async def rag_query(
             "The periods are of different lengths, so a difference between the figures does not establish a contradiction."
         )
         answer = f"{note}\n\n{answer}"
-    if scope_notes and not use_excerpt:
-        lines = figure_check.describe(scope_notes, language)[:3]
-        research_flow.event("scope_notes", notes=lines)
-        label = "تنبيه" if language == "ar" else "Note"
-        answer = "\n".join(f"{label}: {note}" for note in lines) + f"\n\n{answer}"
     for source in sources_list:
         source.pop("evidence_text")
 
