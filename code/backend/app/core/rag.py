@@ -317,7 +317,9 @@ def build_rag_prompt(
 
     # Build user message with context
     if context:
-        user_content = f"## Context from Documents\n\n{context}\n\n## Question\n\n{safe_query}"
+        user_content = (f"## Context from Documents\n\n{context}\n\n## Question\n\n{safe_query}\n\n"
+                        "Cite every figure with its [Doc N] marker from the context above, "
+                        "even if earlier answers in this conversation show none.")
     else:
         user_content = (
             f"## Question\n\n{safe_query}\n\n"
@@ -372,19 +374,46 @@ _CARD_MARKER = re.compile(r"[ \t]*\[\s*[0-9٠-٩]{1,2}\s*\](?!\()")
 _CARD_SOURCE_LINE = re.compile(r"(?m)^[ \t]*\[\s*[0-9٠-٩]{1,2}\s*\][^\n]*(?:ص\.|p\.)[^\n]*$")
 
 
-def normalize_citations(answer: str, count: int) -> str:
-    """Read a bare "[2]" as "[Doc 2]" when the model used no [Doc N] marker at all.
+_LOOSE_CITATION = re.compile(r"[ \t]*[\[(]\s*Doc(?:ument)?\s*#?\s*(\d+)[^\])\n]{0,80}[\])]", re.IGNORECASE)
+_CLAIM_BREAK = re.compile(r"((?<=[.!؟?؛])\s+|\n+)")
 
-    Every figure is still checked against the passage it then points to.
+
+def resolve_citations(answer: str, query: str, contexts: list[Context]) -> str:
+    """Recover citations when none of the model's markers resolves to a passage.
+
+    First read near-miss formats ("[1]", "(Doc 1)", "[Doc 1, page 7]"). If there is still
+    none, point each sentence with figures at the passage that holds all of them and shares
+    its wording. This only adds a pointer: the caller still checks every figure against the
+    passage, and a sentence without such a passage stays uncited and is rejected.
     """
-    if not answer or _CITATION_GROUP.search(answer):
+    if not answer or not contexts or extract_citations(answer, contexts):
         return answer
 
     def label(match):
-        number = int(re.sub(r"\D", "", match[0]))
-        return f" [Doc {number}]" if 1 <= number <= count else match[0]
+        number = int(re.search(r"\d+", match[0])[0])
+        return f" [Doc {number}]" if 1 <= number <= len(contexts) else ""
 
-    return _CARD_MARKER.sub(label, answer)
+    loose = _CARD_MARKER.sub(label, _LOOSE_CITATION.sub(label, answer))
+    if extract_citations(loose, contexts):
+        return loose
+    asked = _figures(query)
+    passages = [(_figures(ctx.text), set(page_index.tokens(f"{ctx.document_title} {ctx.text}"))) for ctx in contexts]
+    parts = _CLAIM_BREAK.split(loose)
+    for index in range(0, len(parts), 2):
+        new = _figures(parts[index]) - asked
+        words = {word for word in page_index.tokens(parts[index])
+                 if len(word) > 2 and not word[0].isdigit()} - page_index.FILLER
+        if not new or not words:
+            continue
+        shared, number = max(((len(words & vocabulary) / len(words), -n)
+                              for n, (figures, vocabulary) in enumerate(passages, 1) if new <= figures),
+                             default=(0, 0))
+        # Short figures recur by chance, so they need closer wording.
+        if shared >= (0.5 if any(len(re.sub(r"\D", "", figure)) >= 3 for figure in new) else 0.75):
+            body = parts[index].rstrip()
+            stop = body[-1] if body[-1] in ".!؟?؛" else ""
+            parts[index] = f"{body.removesuffix(stop)} [Doc {-number}]{stop}"
+    return "".join(parts)
 
 
 def extract_citations(
@@ -1520,7 +1549,9 @@ async def rag_query(
                             passages=[research_flow.identify(row) for row in extra_retry])
         results = [*extra_retry, *results]
         alternative = " ".join(library.keywords(search_query))
-        if alternative and alternative != search_query and use_hybrid and not report_id:
+        # The page index already covers this second, near-identical search of the shared library.
+        if (alternative and alternative != search_query and use_hybrid and not report_id
+                and not (results and page_index.enabled())):
             # One additional native retrieval, using the same visibility rules.
             try:
                 retry = await hybrid_search(query=alternative, top_k=min(top_k, 8), lang="auto", user_id=user_id)
@@ -1670,7 +1701,8 @@ async def rag_query(
     raw_answer = response.get("answer", "")
     if not raw_answer.strip() or raw_answer.startswith("I'm sorry, I couldn't process your request right now. (Reason:"):
         raise LLMProviderError("No usable answer from language model")
-    raw_answer = normalize_citations(raw_answer, len(contexts))
+    research_flow.event("generated", answer=raw_answer[:600], usage=response.get("usage", {}))
+    raw_answer = resolve_citations(raw_answer, query, contexts)
 
     # Keep cited, verified parts of a multi-part response.
     if analysis_request and _has_unsupported_numeric_claim(raw_answer, query, contexts):

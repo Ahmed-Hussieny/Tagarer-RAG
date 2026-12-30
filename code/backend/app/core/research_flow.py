@@ -16,6 +16,7 @@ from app.core.report_library import norm
 
 _log = logging.getLogger(__name__)
 _trace = ContextVar("research_trace", default=None)
+_started = ContextVar("research_started", default=0.0)
 _STUDY = re.compile(
     r"^(?:اعد|اكتب|انشئ|جهز|قدم|اعمل|اريد|ابغى|prepare|write|draft|produce)\s+(?:لي\s+)?(?:an?\s+)?(?:دراسة|تقرير(?:ا)?|ملخص(?:ا)? تنفيذيا|تحليل(?:ا)?|study|report|executive summary)"
 )
@@ -83,7 +84,7 @@ def official_requested(question):
 def event(stage, **data):
     trace = _trace.get()
     if trace is not None:
-        trace.append({"stage": stage, **data})
+        trace.append({"stage": stage, "t": round((time.monotonic() - _started.get()) * 1000), **data})
 
 
 def identify(row):
@@ -101,6 +102,7 @@ def audited(func):
         events = [] if enabled else None
         token = _trace.set(events)
         start = time.monotonic()
+        clock = _started.set(start)
         try:
             result = await func(query, *args, **kwargs)
             event(
@@ -123,6 +125,7 @@ def audited(func):
                     ),
                 )
             _trace.reset(token)
+            _started.reset(clock)
 
     return call
 

@@ -153,7 +153,7 @@ deaths|mortality|الوفيات
 age|العمر|الاعمار
 region|regions|المنطقة|المناطق
 """.strip().splitlines())
-_FILLER = frozenset(stem(word) for word in norm("""
+FILLER = frozenset(stem(word) for word in norm("""
 كم ما ماذا هو هي هل من في على الى عن مع بين و او ان كان كانت بلغ بلغت يبلغ تبلغ وصل وصلت حسب وفق وفقا لدى خلال عام سنة لعام
 مقارنة مقابل نهاية بداية بنهاية ببداية قيمة عدد التي الذي هذا هذه ذلك بعد قبل احدث اخر الاحصائيات تقرير التقرير تقارير صادر عنه فيه لديك مرحبا كيف اين متى قارن اذكر احسب
 what was were is are the a an of in on at for to and or by from with how many much which did does do that this their its
@@ -212,14 +212,14 @@ class Query:
             for size in range(min(_LONGEST, len(words) - index), 0, -1):
                 phrase = tuple(words[index:index + size])
                 known = next((form for form in (phrase, (_detach(phrase[0]), *phrase[1:]))
-                              if form in _SYNONYMS and (size > 1 or form[0] not in _FILLER)), None)
+                              if form in _SYNONYMS and (size > 1 or form[0] not in FILLER)), None)
                 if known:
                     self._add(_SYNONYMS[known])
                     index += size
                     break
             else:
                 word, bare = words[index], _detach(words[index])
-                if (not {word, bare} & _FILLER and word not in self.years and bare not in self.years
+                if (not {word, bare} & FILLER and word not in self.years and bare not in self.years
                         and (len(word) > 1 or word.isdigit())):
                     self._add(((word,),) if bare == word else ((word,), (bare,)))
                 index += 1

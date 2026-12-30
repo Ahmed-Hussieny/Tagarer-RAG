@@ -137,10 +137,15 @@ def test_history_hides_card_numbers_from_the_model():
 @pytest.mark.parametrize(("answer", "accepted"), [
     ("بلغ عدد المصانع القائمة 10,966 مصنعًا [1].", True),
     ("بلغ عدد المصانع القائمة 10,966 مصنعًا [Doc 1].", True),
+    ("بلغ عدد المصانع القائمة 10,966 مصنعًا.", True),
+    ("بلغ عدد المصانع القائمة 10,966 مصنعًا (Doc 1).", True),
+    ("بلغ عدد المصانع القائمة 10,966 مصنعًا [Doc 1, PDF page: 7].", True),
+    ("بلغ عدد المصانع القائمة 10,966 مصنعًا [Doc 1, Chunk 99].", True),
     ("بلغ عدد المصانع القائمة 77,777 مصنعًا [1].", False),
-    ("بلغ عدد المصانع القائمة 10,966 مصنعًا [9].", False),
+    ("بلغ عدد المصانع القائمة 77,777 مصنعًا.", False),
+    ("تجاوزت صادرات التمور السعودية حاجز 10,966 طنا.", False),
 ])
-async def test_bare_citation_is_accepted_only_with_supported_figures(index, monkeypatch, answer, accepted):
+async def test_unresolved_citation_is_recovered_only_for_supported_figures(index, monkeypatch, answer, accepted):
     publish("f.txt", "النشرة الشهرية للصناعة والتعدين - مايو 2023م",
             [(7, "إجمالي المؤشرات حتى نهاية مايو 2023 المصانع القائمة 10,966 ارتفاع نسبة التغير الشهري 0.86 %")])
     page_index.build()
