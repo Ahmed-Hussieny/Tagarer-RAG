@@ -19,7 +19,7 @@ from typing import Any
 
 from app.core.llm import LLMBusyError, LLMProviderError, create_llm
 from app.core.nlp import count_tokens, detect_language, truncate_tokens
-from app.core import document_discovery, economic_evidence, indicators, table_research, research_flow
+from app.core import economic_evidence, indicators, table_research, research_flow
 from app.core.comparison import compare, comparison_request
 from app.core.research import different_period_lengths, plan_research, select_evidence
 from app.core.retrieval import (
@@ -1227,11 +1227,7 @@ async def rag_query(
 
     # Full-document requests need an explicit title lookup and every ordered
     # chunk; semantic top-k search is designed for factual questions instead.
-    if user_id and not report_id:
-        discovered = await asyncio.to_thread(document_discovery.answer, query, language)
-        if discovered is not None:
-            return discovered
-    study_request = research_flow.is_study(query) or research_flow.multi_document_summary(query)
+    study_request = research_flow.is_study(query)
     if report_id and SUMMARY_INTENT_RE.search(query) and not study_request:
         research_flow.event("route", intent="selected_report_summary")
         chunks = await asyncio.to_thread(library.full_report, report_id)
@@ -1260,20 +1256,20 @@ async def rag_query(
         verified_economic = await asyncio.to_thread(economic_evidence.answer, query, language, report_id)
         if verified_economic is not None:
             return verified_economic
-    if user_id and not study_request and not report_id and library.DEFAULT.exists() and comparison_request(query):
+    if user_id and not report_id and library.DEFAULT.exists() and comparison_request(query):
         research_flow.event("route", intent="matched_period_comparison")
         return await asyncio.to_thread(compare, query, language)
-    if user_id and not study_request and library.DEFAULT.is_file() and table_research.table_request(query) and not table_research.population_query(query):
+    if user_id and library.DEFAULT.is_file() and table_research.table_request(query) and not table_research.population_query(query):
         answer_from_table=await asyncio.to_thread(table_research.columns, query,language,report_id)
         if answer_from_table is not None:
             research_flow.event("route", intent="structured_table")
             return answer_from_table
-    if user_id and not study_request and not research_flow.needs_synthesis(query) and (study := indicators.plan(query)):
+    if user_id and not research_flow.needs_synthesis(query) and (study := indicators.plan(query)):
         research_flow.event("route", intent="structured_indicator")
         verified = await indicators.investigate(study, language, user_id, report_id)
         if verified is not None:
             return verified
-    analysis_request = study_request or research_flow.analytical(query) or research_flow.needs_synthesis(query)
+    analysis_request = research_flow.analytical(query) or research_flow.needs_synthesis(query)
     research_flow.event("route", intent="study" if study_request else "analysis" if analysis_request else "general")
     facets = [] if study_request else plan_research(search_query)
     if use_hyde:
@@ -1284,7 +1280,7 @@ async def rag_query(
     # Step 2: Search (failures propagate; the API layer maps them to an error status)
     if report_id:
         results = await asyncio.to_thread(library.passages, search_query, report_id, top_k)
-        if not results and not study_request:
+        if not results:
             raise ValueError("Report unavailable")
     elif use_hybrid:
         try:
@@ -1332,7 +1328,7 @@ async def rag_query(
     if analysis_request:
         use_local = bool((report_id or user_id) and library.DEFAULT.exists())
         results, subquestions = await research_flow.retrieve(
-            search_query, results, report_id, max(top_k, 14), use_local, study=study_request,
+            search_query, results, report_id, max(top_k, 14), use_local,
         )
         research_checks = (
             "Answer each requested dimension from the cited evidence. Explain findings and limitations. "
@@ -1424,35 +1420,16 @@ async def rag_query(
         raise LLMProviderError("No usable answer from language model")
 
     # Keep cited, verified parts of a multi-part response.
-    if analysis_request and (study_request or _has_unsupported_numeric_claim(raw_answer, query, contexts)):
+    if analysis_request and _has_unsupported_numeric_claim(raw_answer, query, contexts):
         adjusted = re.sub(rf"([.!؟?])\s+({_CITATION_GROUP.pattern})", r" \2\1", raw_answer, flags=re.IGNORECASE)
         claims = re.split(r"(?<=[.!؟?؛])\s+|\n+", adjusted)
-        proven = []
-        for part in claims:
-            linked = extract_citations(part, contexts)
-            if not linked or _has_unsupported_numeric_claim(part, query, contexts):
-                continue
-            if study_request:
-                # Require topic overlap even when the same number appears in a citation.
-                terms = research_flow._terms(_CITATION_GROUP.sub("", part)) - {
-                    "بلغ", "بلغت", "سجل", "سجلت", "نسبة", "عام", "سنة", "يبلغ", "تبلغ",
-                    "مليون", "مليار", "الف", "ريال", "دولار", "percent", "million", "billion",
-                }
-                supporting = {(c.document_id, c.chunk_index) for c in linked}
-                evidence = [ctx.text for ctx in contexts if (ctx.document_id, ctx.chunk_index) in supporting]
-                if not terms or not any(len(terms & research_flow._terms(text)) >= min(len(terms), 2)
-                                        for text in evidence):
-                    research_flow.event("validation", decision="rejected", reason="weak_claim_source_link")
-                    continue
-            proven.append(part)
-        if proven and (not study_request or len(proven) < len([part for part in claims if part.strip()])):
+        proven = [part for part in claims if extract_citations(part, contexts)
+                  and not _has_unsupported_numeric_claim(part, query, contexts)]
+        if proven:
             note = ("لم أتمكن من توثيق بقية التفاصيل." if language == "ar"
                     else "I could not verify the remaining details.")
             raw_answer = "\n\n".join([*proven, note])
-            research_flow.event("validation", decision="partial",
-                                reason="unsupported_claim_or_missing_citation")
-        elif study_request and not proven:
-            raw_answer = "لم أجد نتائج موثقة من المقاطع المسترجعة." if language == "ar" else "I found no verified findings in the retrieved passages."
+            research_flow.event("validation", decision="partial", reason="unsupported_numeric_claim")
     # Step 6: Extract citations
     citations = extract_citations(raw_answer, contexts)
     answer = format_answer_for_display(raw_answer)
@@ -1467,7 +1444,7 @@ async def rag_query(
         markers = " ".join(f"[Doc {index}]" for index in range(1, 1 + min(len(facets), len(contexts))))
         citations = extract_citations(markers, contexts)
         use_excerpt = True
-    if not study_request and not citations and refined and refined[0]["retrieval_score"] >= 0.73:
+    if not citations and refined and refined[0]["retrieval_score"] >= 0.73:
         best = refined[0]
         for index, ctx in enumerate(contexts, start=1):
             if (ctx.document_id, ctx.chunk_index) == (best["document_id"], best["chunk_index"]) and _figures(ctx.text):
@@ -1513,7 +1490,7 @@ async def rag_query(
         research_flow.event("validation", decision="excerpt_or_abstain",
                             reason="unsupported_or_unaligned_claim" if use_excerpt else "no_citations")
     answer = _guard_figures(answer, query, sources_list, language, use_excerpt=use_excerpt)
-    if not use_excerpt and sources_list and (study_request or _figures(answer)) and answer == format_answer_for_display(raw_answer):
+    if not use_excerpt and sources_list and _figures(answer) and answer == format_answer_for_display(raw_answer):
         # Number visible source cards in citation order, never by raw retrieval rank.
         indices = {(source["document_id"], source["chunk_index"]): n
                    for n, source in enumerate(sources_list, 1)}
