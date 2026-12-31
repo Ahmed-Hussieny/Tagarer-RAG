@@ -162,7 +162,9 @@ def assemble_context(
     for res in results:
         doc_id = res.get("document_id", "unknown")
         chunk_idx = res.get("chunk_index", 0)
-        text = strip_ocr_page_markers(res.get("text", ""))
+        # "... to 50% in 2027.7 Agency in AI": a footnote number set against the year that ends the sentence.
+        text = re.sub(r"(?<=\s)(in|by|since|until|for|of)( (?:19|20)\d\d)\.\d{1,2}(?=\s+[A-Z])(?!\s+(?:Billion|Million|Thousand|Trillion|USD|SAR|EUR|Mb))",
+                      r"\1\2.", strip_ocr_page_markers(res.get("text", "")))
         # retrieval_score = real similarity (cosine / ts_rank); "score" may be
         # a fused RRF rank score, which is NOT a similarity signal.
         score = res.get("retrieval_score", res.get("score", 0.0))
@@ -402,7 +404,8 @@ def resolve_citations(answer: str, query: str, contexts: list[Context]) -> str:
         loose = answer
     else:
         loose = _CARD_MARKER.sub(label, _LOOSE_CITATION.sub(label, answer))
-    loose = re.sub(rf"([.!؟?])[ \t]+({_CITATION_GROUP.pattern})", r" \2\1", loose, flags=re.IGNORECASE)
+    # All the markers after the full stop belong to the sentence before it, not only the first one.
+    loose = re.sub(rf"([.!؟?])[ \t]+((?:{_CITATION_GROUP.pattern})(?:[ \t]*(?:{_CITATION_GROUP.pattern}))*)", r" \2\1", loose, flags=re.IGNORECASE)
     # A marker that closes a paragraph covers the uncited sentences before it; they are checked against it.
     covered = []
     for paragraph in re.split(r"(\n+)", loose):
@@ -425,6 +428,9 @@ def resolve_citations(answer: str, query: str, contexts: list[Context]) -> str:
         if cited:
             # One marker, and a long figure its passage does not print: the model pointed at the wrong passage.
             long = {figure for figure in _figures(said) if len(re.sub(r"\D", "", figure)) >= 5}
+            if not long:
+                pair = {figure for figure in _figures(said) if len(re.sub(r"\D", "", figure)) >= 3 and not _ANY_YEAR.fullmatch(figure)}
+                long = pair if len(pair) > 1 else set()
             own = {(citation.document_id, citation.chunk_index) for citation in cited}
             if len(own) > 1 or not long or any(
                     long & figures for (figures, _), ctx in zip(passages, contexts) if (ctx.document_id, ctx.chunk_index) in own):
@@ -434,8 +440,10 @@ def resolve_citations(answer: str, query: str, contexts: list[Context]) -> str:
                  if len(word) > 2 and not word[0].isdigit()} - page_index.FILLER
         if not new or not words:
             continue
-        shared, number = max(((len(words & vocabulary) / len(words), -n)
-                              for n, (figures, vocabulary) in enumerate(passages, 1) if new <= figures),
+        needed = long if cited else new  # a difference worked out from the moved figures is checked by the caller
+        report = {citation.document_id for citation in cited}
+        shared, number = max(((1.0 if contexts[n - 1].document_id in report else len(words & vocabulary) / len(words), -n)
+                              for n, (figures, vocabulary) in enumerate(passages, 1) if needed <= figures),
                              default=(0, 0))
         # Short figures recur by chance, so they need closer wording.
         if shared >= (0.5 if any(len(re.sub(r"\D", "", figure)) >= 3 for figure in new) else 0.75):
@@ -627,7 +635,7 @@ def _figures(text: str) -> set[str]:
     # The "× 100" of a percentage formula is not a figure of the answer.
     text = re.sub(r"[×*]\s*100(?![\d.,])", " ", text)
     # "رؤية 2030" names a programme, not a period.
-    text = re.sub(r"((?:رؤية|رؤيه|Vision)(?:\s+(?:المملكة|العربية|السعودية|Saudi))*)\s+2030", r"\1", text)
+    text = re.sub(r"((?:رؤية|رؤيه|Vision)(?:\s+(?:المملكة|العربية|السعودية|Saudi))*|(?:إكسبو|اكسبو|Expo)(?:\s+(?:الرياض|Riyadh))?)\s+2030", r"\1", text)
     text = _ungroup(text)
     return {figure.replace(",", ".").rstrip("0").rstrip(".") if re.search(r"[.,]", figure) else figure
             for figure in re.findall(r"\d+(?:[.,]\d+)?", text)}
@@ -671,11 +679,14 @@ def _percent_figures(text: str) -> set[str]:
 
 
 _NO_EVIDENCE = re.compile(
-    r"لم (?:أجد|يتوفر|تتوفر|يرد|ترد|يذكر|تذكر|أتمكن)|غير (?:متاح|متوفر|مذكور)|لا (?:أجد|تتوفر|يتوفر|توجد|يوجد|تتضمن|يتضمن|تذكر|يذكر|تعرض|يعرض|تورد|يورد|تظهر|يظهر|ترد|يرد|تقدم|يقدم|أستطيع|يمكن)|"
-    r"couldn.t (?:find|verify)|cannot|can.t|"
+    r"لم (?:أجد|يتوفر|تتوفر|يرد|ترد|يذكر|تذكر|أتمكن)|غير (?:متاح|متوفر|مذكور)|لا (?:أجد|تتوفر|يتوفر|تتوافر|يتوافر|توجد|يوجد|تتضمن|يتضمن|تذكر|يذكر|تعرض|يعرض|تورد|يورد|تظهر|يظهر|ترد|يرد|تقدم|يقدم|أستطيع|يمكن)|"
+    r"couldn.t (?:find|verify)|cannot|can.t|do(?:es)? not (?:provide|give|state|include|contain|show|report|mention)|"
     r"not (?:available|stated|given|reported)|no (?:data|figure|evidence)",
     re.IGNORECASE,
 )
+
+
+_DENIED = re.compile(r"(?<!\w)[وف]?(?:لا|لم|لن|ليس|ليست|غير|دون|بدون|أحتاج|نحتاج)(?!\w)|(?<!\w)(?:not|no|without|need)(?!\w)|n.t(?!\w)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -725,8 +736,10 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
 
     def objection(part: str, claim: str, figures: set[str], citations: list[Citation]) -> str:
         """Why the figures of a sentence cannot stand, or an empty string."""
-        if _NO_EVIDENCE.search(claim) and figures <= requested_years:
-            return ""  # "the documents give no figure for 2024": the cited page cannot print the year it lacks
+        # "The documents give no figure for 2024", "not based on the 2024 rate": the cited page cannot print the year it lacks.
+        if all(_ANY_YEAR.fullmatch(figure) for figure in figures) and (
+                _NO_EVIDENCE.search(claim) or figures <= requested_years and _DENIED.search(claim)):
+            return ""
         percents = _percent_figures(claim)
         if figures & misplaced and not any(_ANY_YEAR.fullmatch(figure) for figure in figures):
             return f"it reuses {', '.join(sorted(figures & misplaced))}, which this answer gives for the wrong period"
@@ -883,6 +896,32 @@ def _review(answer: str, query: str, contexts: list[Context]) -> _Review:
                    any(name == "order" for _part, name, _figure in notes), frozenset(proven))
 
 
+_SEVERAL = re.compile(
+    r"قارن|مقارن|مقابل|الفرق|أبرز|أهم|جميع|قائمة|اعرض|جدول|حلل|دراسة|كيف|وضح"
+    # Any "and", except in words that merely begin with that letter: missing one only costs a correction call.
+    r"|(?<!\w)و(?!فق|زار|صل|سائل|سيل|حد|ظ|طن|رد|كال|ارد|افد|قع|قت|ضع|لاي)\w+"
+    r"|compar|versus|differen|explain|analy|(?<!\w)(?:list|how did|why|and|both|each)(?!\w)", re.IGNORECASE)
+
+
+def _answered_first(claims: list[_Claim], query: str) -> bool:
+    """One figure was asked for, the first figure given is verified, and only later additions failed.
+
+    The additions are then dropped without another model call and without a warning: nothing that was asked is missing.
+    """
+    years = {figure for figure in _figures(query) if _ANY_YEAR.fullmatch(figure)}
+    listed = re.compile(r"\s*(?:[•\-*–]|\d{1,2}[.)])\s")
+    if _SEVERAL.search(query) or len(years) > 1 or any(claim.figures and listed.match(claim.text) for claim in claims):
+        return False
+    lead = next((index for index, claim in enumerate(claims) if claim.figures), None)
+    if lead is None or not (claims[lead].supported and claims[lead].cited) or not all(claim.supported for claim in claims[:lead]):
+        return False
+    text = _CITATION_GROUP.sub("", claims[lead].text)
+    # A lead that says the figure is missing, or that gives it for another year, is not the answer.
+    named = {figure for figure in _figures(text) if _ANY_YEAR.fullmatch(figure)}
+    return (not _NO_EVIDENCE.search(" ".join(claim.text for claim in claims[:lead + 1])) and years <= named
+            and any(not _ANY_YEAR.fullmatch(figure) for figure in _figures(text)))
+
+
 def _repair_request(question: str, review: _Review) -> str:
     """Ask for one corrected version, naming only what the checks found."""
     problems = [f"- {claim.text.strip()[:300]}\n  Problem: {claim.problem}." for claim in review.rejected[:8]]
@@ -942,6 +981,8 @@ def _keep_supported_claims(answer: str, query: str, contexts: list[Context], lan
         return None
     # The sentence that a leading "therefore" refers to may be the one removed.
     kept[0] = re.sub(r"^\s*(?:لذا|لذلك|وبالتالي|بالتالي|إذن|ومن ثم|وعليه|Therefore|Thus|Hence|So)\s*[،,]?\s*", "", kept[0])
+    if _answered_first(claims, query):
+        return "\n\n".join(kept)
     note = ("لم أتمكن من توثيق بقية التفاصيل." if language == "ar" else "I could not verify the remaining details.")
     return "\n\n".join([*kept, note])
 
@@ -2258,7 +2299,8 @@ async def rag_query(
         raise LLMProviderError("No usable answer from language model")
     research_flow.event("generated", answer=raw_answer[:600], usage=response.get("usage", {}))
     review = _review(raw_answer, query, contexts)
-    if review.issues and answer_repair_enabled() and not (deferred is not None and not extract_citations(review.answer, contexts)):
+    if (review.issues and answer_repair_enabled() and not (not review.unordered and _answered_first(_check_claims(review.answer, query, contexts), query))
+            and not (deferred is not None and not extract_citations(review.answer, contexts))):
         # One attempt only, judged by the same checks. The draft stays when it is not clearly better.
         research_flow.event("claims", draft=True, rejected=[claim.text[:160] for claim in review.rejected][:6])
         try:

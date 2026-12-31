@@ -121,6 +121,7 @@ def grade(case, answer, sources=None):
 
     sources: the answer's source list. When given, a figure without a valid marker in its paragraph does not count.
     """
+    answer = re.sub(r"(?<=[تي])توافر(?!\w)", "توفر", answer)  # "لا تتوافر" is "لا تتوفر"
     text = re.sub(r"\[\d{1,2}\]", " ", answer.translate(_DIGITS))  # "[2]" is a source marker, not the figure 2
     # A visible warning describes a flaw that is still in the answer, so it never counts as correct.
     warned = bool(re.search(r"(?m)^تنبيه:", text))

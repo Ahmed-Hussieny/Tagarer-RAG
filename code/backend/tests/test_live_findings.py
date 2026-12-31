@@ -262,3 +262,63 @@ def test_pages_of_the_wording_search_never_replace_an_indexed_page():
     merged = page_index.merge(pages, [], 10, [row("p", 3), row("s", 1), row("s", 2), row("s", 3)])
     assert merged[:10] == pages and [(r["document_id"], r["source_page"]) for r in merged[10:]] == [("s", 1), ("s", 2)]
     assert page_index.shorten(merged, 8)[-2:] == merged[10:] and len(page_index.shorten(merged, 8)) == 10
+
+
+def test_statements_that_a_year_is_missing_or_not_used_stand():
+    page = _ctx("معدل النمو السنوي للسكان 2.38 في المئة عام 2020")
+    question = "إذا استمر معدل نمو السكان المسجل عام 2024، فكم سيبلغ العدد؟"
+    for sentence in ("أما عام 2024 فلا تتوافر له قيمة مرصودة [Doc 1].", "هذا التقدير ليس مبنيا على معدل 2024 [Doc 1].",
+                     "It does not provide a figure for 2027 [Doc 1]."):
+        assert not _reject(sentence, question, page), sentence
+    assert _reject("لا يقل العدد عن 36,100,000 نسمة عام 2024 [Doc 1].", question, page)
+
+
+def test_the_estimate_may_stand_in_the_sentence_after_its_inputs():
+    page = _ctx("%38.6 إناث 56,003,014 نسمة إجمالي عدد السكان 2018م")
+    draft = "إجمالي السكان 56,003,014 نسمة ونسبة الإناث 38.6% في 2018. [Doc 1]\n\nوبناءً على ذلك يبلغ عدد الإناث تقريبًا 21,617,162 نسمة. [Doc 1]"
+    review = rag._review(draft, "كم عدد الإناث في 2018؟", [page])
+    assert not review.rejected and "21.6 مليون" in review.answer
+
+
+def test_a_footnote_number_does_not_hide_the_year():
+    def page(text):
+        return rag.assemble_context([dict(document_id="d", chunk_index=0, text=text, document_title="t")])[1]
+    text = "In 2025, Deloitte forecasts that 25% of companies will launch pilots, growing to 50% in 2027.7 Agency in AI has evolved"
+    assert not _reject("It is expected to grow to 50% in 2027 [Doc 1].", "What share in 2025?", *page(text))
+    assert _reject("It is expected to grow to 50% in 2028 [Doc 1].", "What share in 2025?", *page(text))
+    assert page("revenue of 2027.7 Million")[0].text == "revenue of 2027.7 Million"
+
+
+def test_two_figures_of_another_page_move_the_marker():
+    first = _ctx("انخفاض بنسبة 7% في النصف الأول من عام 2024", title="تقرير الاستثمار الجريء لعام 2024م", key="r")
+    chart = Context(text="H1'23 $443M 65 H1'24 $412M 63", document_id="r", chunk_index=5, score=1.0, document_title="تقرير الاستثمار الجريء لعام 2024م")
+    said = "تراجعت من 443 مليون دولار إلى 412 مليون دولار، أي بانخفاض قدره 31 مليون دولار [Doc 1]."
+    assert "[Doc 2]" in rag.resolve_citations(said, "كم انخفضت؟", [first, chart])
+    assert "[Doc 1]" in rag.resolve_citations(said.replace("443", "453"), "كم انخفضت؟", [first, chart])
+
+
+def test_people_left_out_of_a_total_do_not_own_it():
+    page = _ctx("الإناث المواطنات 49.9% في 2023م (لا تشمل الإمارات وقطر) ارتفعت نسبة غير المواطنين تدريجياً لتصل إلى 46% في 2023م")
+    question = "كم نسبة غير المواطنين من سكان دول مجلس التعاون في 2023؟"
+    review = rag._review("بلغت نسبة غير المواطنين 46% في 2023م [Doc 1].", question, [page])
+    assert not review.rejected and "46% في 2023م (لا تشمل الإمارات وقطر) [Doc 1]" in review.answer
+    told = "بلغت نسبة غير المواطنين 46% في 2023م، ولا تشمل الإمارات وقطر [Doc 1]."
+    assert rag._review(told, question, [page]).answer == told
+
+
+def test_every_marker_after_a_full_stop_belongs_to_its_sentence():
+    growth, amount = _ctx("نما الناتج 1.3% في 2024", key="a"), _ctx("بلغ الناتج 4,649 مليار ريال و4,261 مليار ريال في 2024", key="b")
+    said = "نما الناتج 1.3% وبلغ 4,649 مليار ريال مقابل 4,261 مليار ريال في 2024. [Doc 1] [Doc 2]"
+    assert rag.resolve_citations(said, "كم نما الناتج؟", [growth, amount]) == said.replace(". [Doc 1] [Doc 2]", " [Doc 1] [Doc 2].")
+
+
+def test_a_failed_addition_to_a_complete_answer_is_dropped_quietly():
+    page = _ctx("انخفضت القيمة بنسبة 7% في النصف الأول من عام 2024")
+    question = "كم انخفضت قيمة الاستثمار الجريء في النصف الأول 2024؟"
+    lead, extra = "انخفضت القيمة بنسبة 7% في النصف الأول من عام 2024 [Doc 1].", "وبلغت 999 مليون دولار [Doc 1]."
+    kept = rag._keep_supported_claims(f"{lead}\n\n{extra}", question, [page], "ar")
+    assert kept == lead
+    assert "لم أتمكن" in rag._keep_supported_claims(f"{lead}\n\n{extra}", question + " وكم بلغت؟", [page], "ar")
+    assert not rag._answered_first(rag._check_claims(f"{extra}\n\n{lead}", question, [page]), question)
+    older = _ctx("انخفضت القيمة بنسبة 7% في عام 2023")
+    assert not rag._answered_first(rag._check_claims("انخفضت القيمة بنسبة 7% في عام 2023 [Doc 1].", question, [older]), question)

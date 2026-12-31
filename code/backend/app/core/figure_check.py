@@ -13,11 +13,11 @@ from app.core import places
 from app.core.report_library import norm
 
 _YEAR = re.compile(r"(?:19|20)\d{2}")
-_VISION = re.compile(r"(?:رؤية|رؤيه|Vision)(?:\s+(?:المملكة|المملكه|العربية|العربيه|السعودية|السعوديه|Saudi))*\s+2030")  # a name, not a period
+_VISION = re.compile(r"(?:(?:رؤية|رؤيه|Vision)(?:\s+(?:المملكة|المملكه|العربية|العربيه|السعودية|السعوديه|Saudi))*|(?:إكسبو|اكسبو|Expo)(?:\s+(?:الرياض|Riyadh))?)\s+2030", re.IGNORECASE)  # a name, not a period
 _GROUPED = re.compile(r"\d{1,3}(?:[,٬]\d{3})+")  # "2,022" in a table is an amount, not a year
 _YEAR_WORD = re.compile(r"(?<![\d.,])(?:19|20)\d{2}(?![\d.,]\d|\d)")
 _CALCULATION = re.compile(
-    r"[÷/×≈]|(?<!\w)(?:و|ف)?(?:ب|ل)?(?:ال)?جمع(?:ها|هما|هم)?(?!\w)|adding|نسب|فرق|فارق|زياد|زاد|ارتف|نمو|نما|انخف|تراجع|نقص|تغير|يعادل|تعادل|يساو|تساو|محسوب|يمثل|تمثل|يشكل|تشكل|حصه|ضعف|اضعاف|اجمال|مجموع|"
+    r"[÷/×≈]|بناء علي|therefore|(?<!\w)(?:و|ف)?(?:ب|ل)?(?:ال)?جمع(?:ها|هما|هم)?(?!\w)|adding|نسب|فرق|فارق|زياد|زاد|ارتف|نمو|نما|انخف|تراجع|نقص|تغير|يعادل|تعادل|يساو|تساو|محسوب|يمثل|تمثل|يشكل|تشكل|حصه|ضعف|اضعاف|اجمال|مجموع|"
     r"share|ratio|percent|difference|increase|rose|grew|growth|decrease|decline|fell|change|total|sum|times|represent"
 )
 _ADDED = r"(?<!\w)(?:و|ف)?(?:ب|ل)?(?:ال)?جمع(?:ها|هما|هم)?(?!\w)"  # "بجمع", "ناتج جمع", not "جمعية"
@@ -89,6 +89,10 @@ def rescaled(claim: str, evidence: str, evidence_figures: set[str]) -> set[str]:
         unit = Decimal(1).scaleb(value.as_tuple().exponent)
         if any(abs(other * other_scale / scale - value) <= unit / 2
                for other in printed for other_scale in scales if other_scale != scale):
+            found.add(text.rstrip("0").rstrip(".") if "." in text else text)
+        # "59,174 thousand, about 59.2 million": the first form is printed, the second restates it.
+        if any(other and format(other, "f") in evidence_figures and other_scale != scale and abs(other * other_scale / scale - value) <= unit / 2
+               for other, other_scale, _ in amounts(claim)):
             found.add(text.rstrip("0").rstrip(".") if "." in text else text)
     # "8.0 مليون" written out as 8,000,000.
     spelled_out = {format((value * scale).normalize(), "f") for value, scale, _currency in amounts(evidence) if value}
@@ -204,16 +208,17 @@ def rounded_estimates(answer: str, printed: set[str]) -> str:
     """
     arabic = bool(re.search("[ء-ي]", answer))
     lines = []
+    shares = [(Decimal(match[1].replace("٫", ".")), len(re.sub(r"\D", "", match[1]))) for match in _SHARE.finditer(answer)]
+    wholes = {Decimal(re.sub(r"[,٬]", "", match[0])) for match in _LONG_NUMBER.finditer(answer)}
     for line in answer.split("\n"):
         numbers = {match[0]: Decimal(re.sub(r"[,٬]", "", match[0])) for match in _LONG_NUMBER.finditer(line)}
-        shares = [(Decimal(match[1].replace("٫", ".")), len(re.sub(r"\D", "", match[1]))) for match in _SHARE.finditer(line)]
         for text, value in numbers.items():
             if format(value, "f") in printed:
                 continue
             for share, digits in shares:
                 margin = Decimal(1).scaleb(share.as_tuple().exponent) / 200
                 if digits > 1 and any(format(whole, "f") in printed and abs(value - whole * share / 100) <= whole * margin
-                                      for whole in numbers.values() if whole != value):
+                                      for whole in wholes if whole != value):
                     size, word = (10**9, ("مليار", "billion")) if value >= 10**9 else (10**6, ("مليون", "million"))
                     scaled = value / size
                     places = max(0, digits - len(str(int(scaled))))
@@ -259,7 +264,8 @@ def written_results(claim: str, missing: set[str], percents: set[str], operands:
                 continue
             found |= {figure for figure in missing if _decimal(figure) in {left, right} & fractions}
             result = {"+": left + right, "−": left - right, "–": left - right, "×": left * right, "*": left * right}.get(sign, left / right)
-            result /= (100 if a_percent else 1) * (100 if b_percent else 1) if sign in "×*" else 1
+            if sign in "×*÷/":
+                result *= (Decimal("0.01") if a_percent else 1) * ((Decimal("0.01") if sign in "×*" else 100) if b_percent else 1)
             # 457.7 and 1,212.3 are themselves rounded, so their ratio is known only that closely.
             slack = 0 if sign in "+−–" else abs(result) * sum(
                 Decimal(1).scaleb(term.as_tuple().exponent) / 2 / abs(term) for term in (left, right) if term.as_tuple().exponent < 0 and term)
@@ -278,8 +284,8 @@ def worked_out_below(following: str) -> bool:
     return bool(_WORKED_OUT_BELOW.search(_plain(following)))
 
 
-_EDITION = re.compile(r"(?:تقرير|التقرير|نشرة|النشرة|report|bulletin)(?:\s+(?!عام|لعام|سنة)[^\d\s.،؛:]+){0,8}\s+(?:لعام|عام|سنة|لسنة|for|of)?\s*((?:19|20)\d\d)(?!\d)م?", re.IGNORECASE)
-_REPORTS = re.compile(r"ذكر|يذكر|تذكر|ذُكر|ورد|يورد|تورد|أورد|يشير|تشير|states?|reports? that|mentions?", re.IGNORECASE)
+_EDITION = re.compile(r"(?:تقرير|التقرير|نشرة|النشرة|نسخة|إصدار|report|bulletin|edition)(?:\s+(?!عام|لعام|سنة)[^\d\s.،؛:]+){0,8}\s+(?:لعام|عام|سنة|لسنة|for|of)?\s*((?:19|20)\d\d)(?!\d)م?", re.IGNORECASE)
+_REPORTS = re.compile(r"ذكر|يذكر|تذكر|ذُكر|ورد|يورد|تورد|أورد|(?<!\w)[يت]رد(?!\w)|[يت]عرض|[يت]وضح|[يت]بين|(?:نسخة|إصدار|edition)|يشير|تشير|states?|reports? that|mentions?", re.IGNORECASE)
 
 
 def without_editions(claim: str, titles: list[str]) -> tuple[str, set[str]]:
@@ -425,7 +431,7 @@ def scope_notes(claim: str, figures: list[str], setting: str, passages: list[tup
         spots = [spot for text, _title in passages for spot in _spots(figure, text, read)]
         if not spots:
             continue
-        own = [spot for spot in spots if not places.foreign(spot[2][-60:], around)]
+        own = [spot for spot in spots if places.left_out(spot[2]) or not places.foreign(spot[2][-60:], around)]
         if not own:
             notes.append(("foreign", figure))
             continue
@@ -438,6 +444,9 @@ def scope_notes(claim: str, figures: list[str], setting: str, passages: list[tup
         quarters = {_quarter(before) for _, _, before in spots}
         if len(quarters) == 1 and "" not in quarters and not _QUARTER.search(around):
             notes.append((f"quarter:{quarters.pop()}", shown))
+        missing = {places.left_out(before) for *_words, before in spots}
+        if len(missing) == 1 and all(missing) and not set(*missing) & {key for *_span, key in places.countries(around)}:
+            notes.append((f"without:{'|'.join(*missing)}", shown))
         for name, (printed, kept, whole_sentence) in _RESTRICTIONS.items():
             if not kept.search(around) and all(printed.search(sentence if whole_sentence else near) for sentence, near, _ in spots):
                 notes.append((name, shown))
@@ -469,15 +478,20 @@ _REALIZED = {"تصل": "وصلت", "يصل": "وصل", "تبلغ": "بلغت", "
 _AR_FORECAST = re.compile(r"(?:من المتوقع|يُ?توقع|تُ?توقع)\s+أن\s+(" + "|".join(_REALIZED) + r")(?!\w)")
 
 
+def _listed(keys: str) -> str:
+    """Country names for a reader: "الإمارات|قطر" becomes "الإمارات وقطر"."""
+    return " و".join(places.SPELLED.get(key, key) for key in keys.split("|"))
+
+
 def amend(claim: str, notes: list[tuple[str, str]], arabic: bool) -> str:
     """Correct a sentence from the source instead of warning about it: a recorded value is not a
-    forecast, and a quarterly value names its quarter. Other restrictions cannot be fixed by wording."""
+    forecast, a quarterly value names its quarter, and a total names the countries it leaves out. Other restrictions cannot be fixed by wording."""
     for name, shown in notes:
         kind, _, quarter = name.partition(":")
         if kind == "recorded" and arabic:
             claim = _AR_FORECAST.sub(lambda match: _REALIZED[match[1]], claim)
-        elif kind == "quarter" and arabic:
-            label = f"(الربع {quarter.replace('الاول', 'الأول')})"
+        elif kind in {"quarter", "without"} and arabic:
+            label = f"(الربع {quarter.replace('الاول', 'الأول')})" if kind == "quarter" else f"(لا تشمل {_listed(quarter)})"
             at = claim.find(shown)
             stop = re.compile(r"\s*(?:\[Doc|[،,؛.!؟](?!\d)|$|\n)").search(claim, at + len(shown)) if at >= 0 else None
             if stop and label not in claim:
@@ -494,6 +508,7 @@ _NOTE_TEXT = {
               "remove it, and say if fewer items than requested are available."),
     "recorded": ("المصدر يذكر {} كقيمة مسجّلة، وليست متوقعة.", "The source reports {} as recorded, not as a forecast."),
     "quarter": ("{} في المصدر عن {quarter} فقط، وليس عن السنة كاملة.", "In the source, {} covers {quarter} only, not the full year."),
+    "without": ("{} في المصدر لا يشمل كل الدول.", "In the source, {} leaves out {places}. Say so."),
     "wholesale": ("{} في المصدر عن أسعار الجملة، وليس أسعار المستهلك.", "In the source, {} refers to wholesale prices, not consumer prices."),
     "inbound": ("{} في المصدر عن القادمين من الخارج فقط، وليس الإجمالي.", "In the source, {} covers inbound visitors only, not the total."),
 }
@@ -513,5 +528,5 @@ def describe(notes: list[tuple[str, str]], language: str) -> list[str]:
         if ar and kind not in {"recorded", "order"}:
             listed = ("الرقم " if len(figures) == 1 else "الأرقام ") + listed
         lines.append(_NOTE_TEXT[kind][0 if ar else 1].format(
-            listed, quarter=f"الربع {quarter.replace('الاول', 'الأول')}" if ar else quarter if quarter.startswith("q") else f"the {quarter} quarter"))
+            listed, places=_listed(quarter), quarter=f"الربع {quarter.replace('الاول', 'الأول')}" if ar else quarter if quarter.startswith("q") else f"the {quarter} quarter"))
     return lines
