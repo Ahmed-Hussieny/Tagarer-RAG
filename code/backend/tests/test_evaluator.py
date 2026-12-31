@@ -44,6 +44,10 @@ def test_complete_answers_still_count():
     assert verdict("tourism_spend_2024", "لا يتوفر الإجمالي. أنفق القادمون من الخارج 153.61 مليار ريال عام 2024 [1].")[0] == "partial"
 
 
+def test_same_question_has_the_same_reference_in_both_sets():
+    assert CASES["Q003"]["question"] == CASES["fdi_q1_2023_en"]["question"] and CASES["Q003"]["need"] == CASES["fdi_q1_2023_en"]["need"]
+
+
 def test_marker_must_point_to_a_source():
     right = "بلغت الاستثمارات الموقعة 110 مليارات ريال [1]."
     assert verdict("Q044", right)[0] == "correct"

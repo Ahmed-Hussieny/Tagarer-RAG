@@ -14,6 +14,8 @@ REVIEWED = {
     "Q112": ["24.4", "74"], "Q143": ["410"], "Q119": ["4.6"],
     # Page 6 prints "46%" beside a 46.1 in the table; the complaints share is not asked for.
     "Q124": ["46|46.1"], "Q067": ["977"],
+    # Only the asked amount and the asked share: growth and visitor counts beside them on the page are extras.
+    "Q003": ["8.1"], "Q052": ["31"],
 }
 # Their sources disagree with each other, so saying that no single figure is certain is part of a right answer.
 CONFLICTING = {"Q094", "Q099", "Q137"}

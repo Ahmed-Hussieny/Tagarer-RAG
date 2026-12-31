@@ -19,8 +19,7 @@
   "conversation": [],
   "answerable": "yes",
   "need": [
-   "8.1",
-   "10.2"
+   "8.1"
   ],
   "partial": [],
   "say": [],
@@ -336,8 +335,7 @@
   "conversation": [],
   "answerable": "yes",
   "need": [
-   "31",
-   "8.6"
+   "31"
   ],
   "partial": [],
   "say": [],
