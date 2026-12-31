@@ -112,7 +112,7 @@ async def main():
         state.update(docs=item["docs"], replies=replies, last=item["raw"], calls=0, retrieved=[])
         started = time.time()
         result = await rag.rag_query(case["question"], user_id="replay", history=history or None)
-        outcome, tags = grade(case, result["answer"])
+        outcome, tags = grade(case, result["answer"], result["sources"])
         before = live.get((item["round"], item["case"]))
         rows.append(dict(id=item["id"], case=item["case"], round=item["round"], truncated=item["truncated"], origin="replay",
                          outcome=outcome, tags=tags, live_outcome=grade(case, before["answer"])[0] if before else None,

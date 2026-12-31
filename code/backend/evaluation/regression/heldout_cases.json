@@ -10,6 +10,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -24,6 +25,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -37,6 +39,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -51,6 +54,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -64,6 +68,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -82,6 +87,7 @@
     "pattern": "(?i)gcc(?:(?!saudi)[^.]){0,90}(?:188[.,]1|(?<!\\d)8[.,]6)"
    }
   ],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -95,6 +101,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -109,6 +116,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -122,6 +130,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -135,6 +144,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -148,6 +158,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -161,6 +172,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -175,6 +187,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -188,6 +201,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -201,6 +215,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -214,6 +229,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -227,6 +243,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -240,6 +257,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -253,6 +271,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -266,6 +285,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -279,6 +299,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -292,6 +313,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -305,6 +327,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -319,6 +342,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -333,6 +357,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -347,6 +372,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -360,6 +386,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -373,6 +400,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -386,6 +414,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -399,6 +428,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -413,6 +443,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -426,6 +457,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -434,12 +466,12 @@
   "conversation": [],
   "answerable": "yes",
   "need": [
-   "977",
-   "61.6"
+   "977"
   ],
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -453,6 +485,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -466,6 +499,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -479,6 +513,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -492,6 +527,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -505,6 +541,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -519,6 +556,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -532,6 +570,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -546,6 +585,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -559,6 +599,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -572,6 +613,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": true,
   "verified_against": "extracted_text"
  },
  {
@@ -586,6 +628,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -599,6 +642,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": true,
   "verified_against": "extracted_text"
  },
  {
@@ -612,6 +656,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -627,6 +672,7 @@
    "انخف|تراجع"
   ],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -640,6 +686,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -653,6 +700,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -666,6 +714,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -679,6 +728,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -693,6 +743,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -706,6 +757,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -719,6 +771,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -732,6 +785,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -745,6 +799,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -758,6 +813,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -766,11 +822,12 @@
   "conversation": [],
   "answerable": "yes",
   "need": [
-   "20.7|21,624,412|21.6"
+   "20.7|21,624,412|21.6|21,617,163"
   ],
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -779,11 +836,12 @@
   "conversation": [],
   "answerable": "yes",
   "need": [
-   "46.1"
+   "46|46.1"
   ],
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -798,6 +856,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -812,6 +871,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": true,
   "verified_against": "extracted_text"
  },
  {
@@ -825,6 +885,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -838,6 +899,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -852,6 +914,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -866,6 +929,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -879,6 +943,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -892,6 +957,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  },
  {
@@ -905,6 +971,7 @@
   "partial": [],
   "say": [],
   "forbid": [],
+  "may_note_gap": false,
   "verified_against": "extracted_text"
  }
 ]

@@ -1,0 +1,98 @@
+"""The evaluator must not reward an answer for merely containing the expected figures."""
+import importlib.util
+import json
+from pathlib import Path
+import sys
+
+import pytest
+
+HERE = Path(__file__).resolve().parents[1] / "evaluation" / "regression"
+sys.path.insert(0, str(HERE))
+import grade as grading  # noqa: E402
+import paired  # noqa: E402
+
+CASES = {key[1]: case for key, case in paired.references().items()}
+ONE = [["تقرير", 1]]
+
+
+def verdict(ident, answer, sources=ONE):
+    return grading.grade(CASES[ident], answer, sources)
+
+
+@pytest.mark.parametrize("ident, answer, tag", [
+    ("inflation_2024", "بلغ التضخم 1.7% في الربع الأول 2024، و1.5% في الربع الثاني 2024 [1].", "partial_period"),
+    ("inflation_2024", "بلغ معدل التضخم 1.7% عام 2021 [1]. ولا بيانات أحدث عن 2024.", "other_period"),
+    ("inflation_2024", "بلغ معدل التضخم 1.7 نقطة أساس تقريبًا عام 2024.", "uncited"),
+    ("real_vs_nominal_2024", "معدل نمو الناتج الاسمي غير مذكور. قيمته 4,649 مليار ريال [1]، والنمو الحقيقي 2.0% عام 2024 [1].", "library_gap"),
+    ("Q044", "بلغت الاستثمارات الموقعة 110 مليارات ريال [1]. ولا تتوفر بيانات عن بقية السؤال.", "says_incomplete"),
+    ("gdp_current_2024", "بلغ الناتج المحلي 4,649 مليون ريال عام 2024 [1].", "wrong_scale"),
+])
+def test_expected_figure_in_an_incomplete_or_wrong_statement_is_not_correct(ident, answer, tag):
+    outcome, tags = verdict(ident, answer)
+    assert outcome != "correct" and tag in tags
+
+
+def test_comparison_needs_both_years():
+    assert verdict("tourism_2019_2024", "بلغ إنفاق السياح الوافدين 153.6 مليار ريال عام 2024 [1].")[0] == "partial"
+    assert verdict("tourism_2019_2024", "بلغ الإنفاق 103.4 مليار ريال عام 2019 [1]، و153.6 مليار ريال عام 2024 [1].")[0] == "correct"
+
+
+def test_complete_answers_still_count():
+    assert verdict("inflation_2024", "بلغ متوسط معدل التضخم السنوي 1.7% خلال عام 2024 مقارنة بعام 2023 [1].")[0] == "correct"
+    assert verdict("Q124", "بلغت نسبة غير المواطنين 46% عام 2023 [1].")[0] == "correct"
+    assert verdict("Q067", "بلغ عدد الشكاوى 977 شكوى عام 2014 [1].")[0] == "correct"
+    assert verdict("tourism_spend_2024", "لا يتوفر الإجمالي. أنفق القادمون من الخارج 153.61 مليار ريال عام 2024 [1].")[0] == "partial"
+
+
+def test_marker_must_point_to_a_source():
+    right = "بلغت الاستثمارات الموقعة 110 مليارات ريال [1]."
+    assert verdict("Q044", right)[0] == "correct"
+    assert verdict("Q044", right.replace("[1]", "[4]")) == ("partial", ["uncited"])
+
+
+def test_written_arithmetic_is_recomputed():
+    good, bad = "457.7 ÷ 1,212.3 × 100 ≈ 37.8% [1].", "النسبة 37.8% [1]. الإجمالي 457.7 + 754.6 = 1,300.0 [1]."
+    assert verdict("nonoil_share_2023", good) == ("correct", [])
+    assert "calculation_error" in verdict("nonoil_share_2023", bad)[1]
+
+
+def test_decimal_comma_and_extra_decimals_are_the_same_figure():
+    assert grading.has("593.4", "بعقود تساوي 593,4 مليون") and grading.has("153.6", "153.61")
+    assert not grading.has("153.6", "153.68") and not grading.has("593.4", "1,593.4") and not grading.has("4.4", "4,412")
+
+
+def saved(tmp_path, name, answers, **extra):
+    path = tmp_path / name
+    path.write_text("\n".join(json.dumps(dict(type="answer", set="heldout", case=case, answer=text, sources=ONE, model="m", code=name, **extra))
+                              for case, text in answers.items()), "utf8")
+    return str(path)
+
+
+RIGHT = {"Q044": "وقعت استثمارات بقيمة 110 مليارات ريال [1].", "Q067": "سُجلت 977 شكوى [1]."}
+
+
+def test_gate_rejects_one_lost_answer_whatever_the_total(tmp_path):
+    before = saved(tmp_path, "a", RIGHT | {"Q124": "غير متوفر.", "Q009": "غير متوفر."})
+    after = saved(tmp_path, "b", RIGHT | {"Q067": "لا يتوفر العدد.", "Q124": "النسبة 46% [1].", "Q009": "النسبة 7.0% [1]."})
+    assert paired.main([before, after]) is True
+    assert paired.main([before, saved(tmp_path, "c", RIGHT | {"Q124": "النسبة 46% [1].", "Q009": "غير متوفر."})]) is False
+
+
+def test_gate_rejects_another_model_and_questions_left_out(tmp_path):
+    before = saved(tmp_path, "a", RIGHT)
+    other = Path(saved(tmp_path, "b", RIGHT))
+    other.write_text(other.read_text("utf8").replace('"model": "m"', '"model": "x"'), "utf8")
+    assert paired.main([before, str(other)]) is True
+    part = saved(tmp_path, "c", {"Q044": RIGHT["Q044"]})
+    assert paired.main([before, part]) is True and paired.main([before, part, "--subset"]) is False
+
+
+def test_evidence_is_looked_for_where_the_answer_came_from():
+    spec = importlib.util.spec_from_file_location("live_paths", HERE.parent / "live" / "run.py")
+    live = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(live)
+    passage = type("C", (), {"text": "977 شكوى"})()
+    case, sources = CASES["Q067"], [dict(snippet="977 شكوى")]
+    assert live.reached(case, [passage], [], 1) and not live.reached(case, [], sources, 1)
+    assert live.reached(case, [], sources, 0) and not live.reached(case, [passage], [], 0)
+    assert live.reached(CASES["population_2035"], [], [], 1) is None

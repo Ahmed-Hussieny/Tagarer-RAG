@@ -117,6 +117,17 @@ def questions(sets):
     return rows
 
 
+def reached(case, contexts, sources, calls):
+    """Whether the figures that were asked for were in front of whoever wrote the answer; None when there is none to look for.
+
+    An answer written without the model never uses the assembled passages: its evidence is the text of its own sources.
+    """
+    if not case["need"]:
+        return None
+    text = "\n".join([c.text for c in contexts] if calls else [str(source.get("snippet") or "") for source in sources])
+    return all(has(value, text) for value in case["need"])
+
+
 def summary(rows):
     # The latest answer to a question counts, so a re-run after a fix replaces the earlier one.
     answers = list({(row["model"], row["set"], row["case"]): row for row in rows if row.get("type") == "answer"}.values())
@@ -134,11 +145,12 @@ def summary(rows):
             times = sorted(row["ms"] for row in chosen)
             lines.append(f"{model} | {name} | {len(chosen)} answers | {tally} | median {times[len(times) // 2] / 1000:.1f}s, "
                          f"slowest {times[-1] / 1000:.1f}s | cut by length {sum('length' in row['finish'] for row in chosen)}")
-            if name == "heldout":
-                asked = [row for row in chosen if row["calls"]]
-                reached = [row for row in asked if row["evidence_in_context"]]
-                good = sum(row["outcome"].startswith("correct") for row in reached)
-                lines.append(f"    answered from the text without the model {len(chosen) - len(asked)}; evidence reached the model {len(reached)}/{len(asked)}; answered correctly when it did {good}/{len(reached)}")
+            asked = [row for row in chosen if row["calls"] and row["evidence_in_context"] is not None]
+            if asked:
+                got = [row for row in asked if row["evidence_in_context"]]
+                good = sum(row["outcome"].startswith("correct") for row in got)
+                direct = sum(not row["calls"] for row in chosen)
+                lines.append(f"    answered from the text without the model {direct}; evidence reached the model {len(got)}/{len(asked)}; answered correctly when it did {good}/{len(got)}")
     lines.append(f"spent so far: USD {sum(row['usd'] for row in rows if row.get('type') == 'call'):.4f}")
     return "\n".join(lines)
 
@@ -169,7 +181,8 @@ async def main(options, earlier, out=print):
     from app.core.config import settings
 
     sys.path.insert(0, str(HERE.parent / "regression"))
-    from grade import grade
+    from grade import VERSION as GRADER, grade
+    index = (build_info.describe()["page_index"] or {}).get("revision")
 
     key = os.environ.pop(KEY, "").strip()
     if options.execute:
@@ -234,15 +247,15 @@ async def main(options, earlier, out=print):
                 if not options.execute:
                     continue
                 answer, sources, contexts = result.get("answer") or "", result.get("sources") or [], seen.get("contexts", [])
-                outcome, tags = grade(case, answer)
+                outcome, tags = grade(case, answer, sources)
                 calls = [row for row in meter.calls[first:] if row["model"] == model]
                 log(dict(type="answer", model=model, set=case["set"], case=case["id"], question=case["question"], outcome=outcome, tags=tags,
                          ms=round((time.monotonic() - started) * 1000), calls=len(calls), finish=[row["finish"] or "" for row in calls],
                          usd=round(sum(row["usd"] for row in meter.calls[first:]), 8), answer=answer, raw=seen.get("raw", []),
                          sources=[[s.get("document_title"), s.get("page", s.get("source_page"))] for s in sources],
                          contexts=[[c.document_title, c.source_page] for c in contexts],
-                         evidence_in_context=bool(case["set"] == "heldout" and any(all(has(v, c.text) for v in case["printed"]) for c in contexts)),
-                         need=case["need"], code=build_info.code()))
+                         evidence_in_context=reached(case, contexts, sources, calls),
+                         path="model" if calls else "direct", need=case["need"], code=build_info.code(), grader=GRADER, index=index))
                 print(f"{number}/{len(chosen)} {case['id']} {outcome} USD {meter.spent:.4f}", file=sys.stderr)
             if meter.stopped:
                 break
