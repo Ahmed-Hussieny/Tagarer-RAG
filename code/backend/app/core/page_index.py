@@ -480,11 +480,14 @@ def scope_gap(question: str, result: dict) -> list[str]:
 
 # ---------------------------------------------------------------- context
 
-def merge(pages: list[dict], others: list[dict], limit: int) -> list[dict]:
+def merge(pages: list[dict], others: list[dict], limit: int, spare: list[dict] | tuple = ()) -> list[dict]:
     """Two index pages, then alternate with other lanes so private uploads keep their place.
 
     Older copies of the published reports search the same library as the index, so they never take a page's
     place: the best three follow the pages, and the caller gives them room of their own.
+
+    spare: pages found by the exact-wording search. Up to two that the index missed follow in the same way, so
+    they add evidence without taking the place of any page.
     """
     copies = [row for row in others if row.get("copy_of")][:3]
     others = [row for row in others if not row.get("copy_of")]
@@ -503,12 +506,19 @@ def merge(pages: list[dict], others: list[dict], limit: int) -> list[dict]:
 
     add(order, limit)
     add(copies, limit + len(copies))
+    pages_there = {(row["document_id"], row.get("source_page")) for row in unique}
+    new = [dict(row, spare=True) for row in spare if (row["document_id"], row.get("source_page")) not in pages_there]
+    add(new, len(unique) + 2)
     return unique
 
 
+def _behind(row: dict) -> bool:
+    return bool(row.get("copy_of") or row.get("spare"))
+
+
 def shorten(rows: list[dict], limit: int) -> list[dict]:
-    """The first `limit` rows, and after them the report copies `merge` put last, which have room of their own."""
-    return [*[row for row in rows if not row.get("copy_of")][:limit], *[row for row in rows if row.get("copy_of")][:3]]
+    """The first `limit` rows, and after them the ones `merge` put last, which have room of their own."""
+    return [*[row for row in rows if not _behind(row)][:limit], *[row for row in rows if _behind(row)][:5]]
 
 
 def contexts(question: str, rows: list[dict], *, budget: int, count_tokens, copies: int = 0) -> list[dict]:
@@ -524,8 +534,8 @@ def contexts(question: str, rows: list[dict], *, budget: int, count_tokens, copi
     with library.database() as db:
         total = _open(db)
         weights = _weights(db, query, total) if total else [(1.0, 0)] * len(query.units)
-    ahead = [row for row in rows if not row.get("copy_of")] if copies else rows
-    behind = [row for row in rows if row.get("copy_of")] if copies else []
+    ahead = [row for row in rows if not _behind(row)] if copies else rows
+    behind = [row for row in rows if _behind(row)] if copies else []
     output, left = [], budget
     for index, row in enumerate([*ahead, *behind]):
         if index == len(ahead):

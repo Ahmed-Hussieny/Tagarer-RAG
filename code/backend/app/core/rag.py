@@ -47,6 +47,7 @@ DEFAULT_MAX_CONTEXT_TOKENS = 3000
 # count_tokens() uses cl100k, which counts Arabic at about twice the o200k encoding of
 # current OpenAI models. 6000 here is close to 3000 billed tokens.
 PAGE_CONTEXT_TOKENS = 6000
+SPARE_TOKENS = 1000  # the same for pages that only the exact-wording search found
 COPY_TOKENS = 1500  # held back for older copies of the reports: they follow the pages and still need whole sentences
 SNIPPET_MAX_CHARS = 200
 
@@ -420,10 +421,16 @@ def resolve_citations(answer: str, query: str, contexts: list[Context]) -> str:
     passages = [(_printed_figures(ctx.text), set(page_index.tokens(f"{ctx.document_title} {ctx.text}"))) for ctx in contexts]
     parts = _CLAIM_BREAK.split(loose)
     for index in range(0, len(parts), 2):
-        if extract_citations(parts[index], contexts):
-            continue
-        new = {figure for figure in _figures(parts[index]) - asked if not re.fullmatch(r"(?:19|20)\d{2}", figure)}
-        words = {word for word in page_index.tokens(parts[index])
+        cited, said = extract_citations(parts[index], contexts), _CITATION_GROUP.sub("", parts[index])
+        if cited:
+            # One marker, and a long figure its passage does not print: the model pointed at the wrong passage.
+            long = {figure for figure in _figures(said) if len(re.sub(r"\D", "", figure)) >= 5}
+            own = {(citation.document_id, citation.chunk_index) for citation in cited}
+            if len(own) > 1 or not long or any(
+                    long & figures for (figures, _), ctx in zip(passages, contexts) if (ctx.document_id, ctx.chunk_index) in own):
+                continue
+        new = {figure for figure in _figures(said) - asked if not re.fullmatch(r"(?:19|20)\d{2}", figure)}
+        words = {word for word in page_index.tokens(said)
                  if len(word) > 2 and not word[0].isdigit()} - page_index.FILLER
         if not new or not words:
             continue
@@ -433,6 +440,9 @@ def resolve_citations(answer: str, query: str, contexts: list[Context]) -> str:
         # Short figures recur by chance, so they need closer wording.
         if shared >= (0.5 if any(len(re.sub(r"\D", "", figure)) >= 3 for figure in new) else 0.75):
             body = parts[index].rstrip()
+            if cited:
+                parts[index] = _CITATION_GROUP.sub(f"[Doc {-number}]", parts[index])
+                continue
             stop = body[-1] if body[-1] in ".!؟?؛" else ""
             parts[index] = f"{body.removesuffix(stop)} [Doc {-number}]{stop}"
     return "".join(parts)
@@ -661,7 +671,7 @@ def _percent_figures(text: str) -> set[str]:
 
 
 _NO_EVIDENCE = re.compile(
-    r"لم (?:أجد|يتوفر|تتوفر|يرد|ترد|يذكر|تذكر|أتمكن)|غير (?:متاح|متوفر|مذكور)|لا (?:أجد|تتوفر|يتوفر|توجد|يوجد|تتضمن|يتضمن|تذكر|يذكر|تعرض|يعرض|تورد|يورد|أستطيع|يمكن)|"
+    r"لم (?:أجد|يتوفر|تتوفر|يرد|ترد|يذكر|تذكر|أتمكن)|غير (?:متاح|متوفر|مذكور)|لا (?:أجد|تتوفر|يتوفر|توجد|يوجد|تتضمن|يتضمن|تذكر|يذكر|تعرض|يعرض|تورد|يورد|تظهر|يظهر|ترد|يرد|تقدم|يقدم|أستطيع|يمكن)|"
     r"couldn.t (?:find|verify)|cannot|can.t|"
     r"not (?:available|stated|given|reported)|no (?:data|figure|evidence)",
     re.IGNORECASE,
@@ -731,6 +741,9 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
             if not signed_figures(claim) and missing <= figure_check.derived(claim, missing, percents, proven, corrections, shares):
                 return ""
             return "it states figures without a [Doc N] marker"
+        cited = [by_key[(citation.document_id, citation.chunk_index)].document_title or "" for citation in citations]
+        claim, editions = figure_check.without_editions(claim, cited)
+        figures = figures - editions
         printed, signed, printed_percents, passages = set(), set(), set(), []
         for citation in citations:
             ctx = by_key[(citation.document_id, citation.chunk_index)]
@@ -792,13 +805,18 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
         return ""
 
     claims = []
-    for part in re.split(r"(?<=[.!؟?؛])\s+|\n+", attached):
-        if not part.strip():
-            continue
+    parts = [part for part in re.split(r"(?<=[.!؟?؛])\s+|\n+", attached) if part.strip()]
+    for index, part in enumerate(parts):
         claim = _CITATION_GROUP.sub("", part)
         figures = _figures(claim)
         citations = extract_citations(part, contexts)
         problem = objection(part, claim, figures, citations) if figures else ""
+        if problem and citations and index + 1 < len(parts) and figure_check.worked_out_below(parts[index + 1]):
+            # "The total is 1,571,728. It is the sum of 420,382, ...": judge the total with its calculation.
+            both = f"{part} {parts[index + 1]}"
+            joined = _CITATION_GROUP.sub("", both)
+            if not objection(both, joined, _figures(joined), extract_citations(both, contexts)):
+                problem = ""
         claims.append(_Claim(part, not problem, bool(figures - requested_years), bool(citations), problem))
         named = {figure for figure in figures if _ANY_YEAR.fullmatch(figure)}
         if claim.rstrip().endswith((":", "：")):
@@ -893,6 +911,8 @@ def _supported_opening(sentence: str, query: str, contexts: list[Context]) -> st
     """The longest opening of a rejected sentence that stands on its own: what comes before ", which means ..."."""
     markers = " ".join(dict.fromkeys(match[0] for match in _CITATION_GROUP.finditer(sentence)))
     body = _CITATION_GROUP.sub("", sentence).rstrip(" .!؟?\n")
+    if re.match(r"\s*(?:[•\-*]\s*)?(?:إذا|اذا|لو|بما أن|If|Since|Given)(?!\w)", body, re.IGNORECASE):
+        return ""  # a condition without its conclusion says nothing
     for comma in reversed([match.start() for match in re.finditer(r"[،؛](?!\d)|,(?!\d)", body)]):
         opening = f"{body[:comma].rstrip()} {markers}."
         checked = _check_claims(opening, query, contexts)
@@ -2094,7 +2114,8 @@ async def rag_query(
             legacy = [row for row in results if library.is_report(row["document_id"]) and not row.get("copy_of")]
             # Ten pages, each cut to its relevant part: with fourteen, the parts were too short for a comparison.
             slots = top_k if top_k > 14 else 14 if analysis_request else 10
-            results = page_index.merge(page_rows, [*native, *legacy[:2]], slots)
+            spare = await search_txt(library.recovery_passages, search_query, report_id, 4)
+            results = page_index.merge(page_rows, [*native, *legacy[:2]], slots, spare)
     if not indexed_pages and user_id and use_hybrid and page_evidence.enabled() and library.DEFAULT.is_file():
         try:
             detail = {}
@@ -2192,7 +2213,8 @@ async def rag_query(
     budget = 6000 if top_k >= 12 or len(facets) > 1 else DEFAULT_MAX_CONTEXT_TOKENS
     if indexed_pages:
         budget = max(budget, PAGE_CONTEXT_TOKENS)
-        copies = COPY_TOKENS if any(row.get("copy_of") for row in results) else 0
+        copies = (COPY_TOKENS * any(row.get("copy_of") for row in results)
+                  + SPARE_TOKENS * any(row.get("spare") for row in results))
         results = page_index.contexts(search_query, results, budget=budget, count_tokens=count_tokens, copies=copies)
         budget += copies
     elif page_rows:

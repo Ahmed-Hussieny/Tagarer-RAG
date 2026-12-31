@@ -58,6 +58,10 @@ def _places(fact, text):
                 yield match
         if (short := _rounded(form)):
             yield from re.finditer(rf"(?<![\d.]){re.escape(short)}(?![\d]|\.\d)", text)
+        if re.fullmatch(r"\d+\.\d", form) and len(form) > 3:  # 21.8 (billion) written as "21,802 million"
+            for match in re.finditer(r"(?<![\d.,])(\d{4,7})(?= ?(?:مليون|million))", text):
+                if round(int(match[1]) / 1000 + 1e-9, 1) == float(form):
+                    yield match
         if re.fullmatch(r"\d{7,}", form):  # 12,496,629 written as "12.5 million"
             for match in re.finditer(r"(?<![\d.])(\d+\.\d+)(?= ?(مليون|مليار|million|billion))", text):
                 scale = 10 ** (9 if match[2] in ("مليار", "billion") else 6)

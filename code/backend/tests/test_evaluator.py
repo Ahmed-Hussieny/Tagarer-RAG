@@ -142,7 +142,7 @@ def test_replay_gate_rejects_an_empty_comparison(tmp_path):
 @pytest.mark.parametrize("reference, answer, counts", [
     ("164.56", "164.6", True), ("164.56", "164.5", False), ("164.56", "165", False), ("46.1", "46", False), ("99.7", "100", False),
     ("2.38", "2.4", False), ("153.6", "153.61", True), ("153.6", "153.7", False), ("12,496,629", "12.5 مليون", True),
-    ("12,496,629", "12.4 مليون", False), ("12,496,629", "12 مليون", False), ("4,843,800", "4,843,900", False),
+    ("12,496,629", "12.4 مليون", False), ("21.8", "21,802 مليون", True), ("21.8", "21,902 مليون", False), ("21.8", "21,802 طن", False), ("12,496,629", "12 مليون", False), ("4,843,800", "4,843,900", False),
 ])
 def test_rounding_counts_only_within_the_last_digit_shown(reference, answer, counts):
     assert grading.has(reference, f"بلغ {answer} في السنة") is counts

@@ -196,3 +196,69 @@ def test_saying_that_the_asked_year_is_missing_is_not_a_figure_to_verify():
     assert not review.rejected and "لا أستطيع المقارنة" in review.answer
     assert rag._review("لا يمكن إغفال أن السكان بلغوا 35,300,000 عام 2024 [Doc 1].", "قارن ذلك بعام 2024.", [page]).rejected
     assert rag._review("بلغ التعداد ذروته في 2024 [Doc 1].", "قارن ذلك بعام 2024.", [page]).rejected
+
+
+def _reject(answer, question, *pages):
+    return [claim.problem for claim in rag._review(answer, question, list(pages)).rejected]
+
+
+def test_a_written_calculation_is_checked_step_by_step():
+    page = _ctx("إيرادات عام 2023: الإيرادات غير النفطية 457.7 مليار ريال، إجمالي الإيرادات 1,212.3 مليار ريال، بنسبة 37.8%")
+    question = "احسب نسبة الإيرادات غير النفطية إلى إجمالي الإيرادات عام 2023."
+    answer = "بلغت النسبة 37.8%، محسوبة من 457.7 مليار ريال ÷ 1,212.3 مليار ريال = {}. [Doc 1]"
+    assert not _reject(answer.format("0.3776"), question, page)
+    assert _reject(answer.format("0.3876"), question, page) and _reject(answer.format("0.3781"), question, page)
+    page = _ctx("عدد من ليست لديهم حسابات بنكية 6.9 مليون شخص يشكلون 28% من البالغين، ومن يملكون حسابات 72% من البالغين")
+    answer = "العدد نحو {} مليون بالغ، بالحساب: 6.9 ÷ 0.28 ≈ 24.6 مليون، ثم 24.6 × 0.72 ≈ {} مليون، حيث النسبة 72% مقابل 28%. [Doc 1]"
+    assert not _reject(answer.format("17.7", "17.7"), "كم شخص يملك حسابا بنكيا؟", page)
+    assert _reject(answer.format("19.7", "19.7"), "كم شخص يملك حسابا بنكيا؟", page)
+
+
+def test_a_total_may_come_before_the_sentence_that_adds_it_up():
+    page = _ctx("طلاب التعليم العالي 2022: قصير الأمد 420,382، البكالوريوس 1,034,162، الماجستير 103,905، الدكتوراه 13,279")
+    question = "كم عدد طلاب التعليم العالي في 2022؟"
+    answer = "عدد الطلاب في 2022 هو {} طالبًا. ويُستخرج هذا العدد بجمع 420,382 قصير الأمد و1,034,162 بكالوريوس و103,905 ماجستير و13,279 دكتوراه. [Doc 1]"
+    assert not _reject(answer.format("1,571,728"), question, page)
+    assert _reject(answer.format("1,671,728"), question, page)
+    joined = "العدد {} طالبًا في 2022، وهو ناتج جمع 420,382 و1,034,162 و103,905 و13,279. [Doc 1]"
+    assert not _reject(joined.format("1,571,728"), question, page) and _reject(joined.format("1,571,828"), question, page)
+
+
+def test_the_year_in_a_report_name_does_not_date_its_figures():
+    page = _ctx("بتاريخ 17/10/2019 وقعت الشركة اتفاقية تسهيلات بإجمالي 70 مليون ريال لمشروع المواقف الذكية", title="التقرير السنوي لشركة باتك لعام 2020م")
+    question = "كم قيمة التسهيلات لمشروع المواقف الذكية؟"
+    assert not _reject("ففي تقرير 2020م ذُكر أن الشركة وقعت تسهيلات بإجمالي 70 مليون ريال [Doc 1].", question, page)
+    assert _reject("وقعت الشركة في عام 2020 تسهيلات بإجمالي 70 مليون ريال [Doc 1].", question, page)
+    assert _reject("ففي تقرير 2021م ذُكر أن الشركة وقعت تسهيلات بإجمالي 70 مليون ريال [Doc 1].", question, page)
+    assert _reject("ففي تقرير 2020م ذُكر أن الشركة وقعت تسهيلات بإجمالي 79 مليون ريال [Doc 1].", question, page)
+
+
+def test_an_english_answer_may_name_the_countries_of_an_arabic_table():
+    page = _ctx("الناتج المحلي بالأسعار الثابتة، الربع الرابع 2021، مليار دولار: السعودية 188.1 قطر 45.7 البحرين 8.6")
+    question = "What was the GDP at constant prices in the fourth quarter of 2021?"
+    assert not _reject("In Q4 2021: Saudi Arabia 188.1 billion USD, Qatar 45.7 billion USD [Doc 1].", question, page)
+    assert _reject("In Q4 2021 the figure was 45.7 billion USD [Doc 1].", question, page)
+
+
+def test_a_condition_without_its_conclusion_is_not_kept():
+    page = _ctx("6.9 مليون شخص يشكلون 28% من البالغين")
+    assert rag._supported_opening("إذا استخدمنا الرقم 6.9 مليون بالغ وهم 28% من البالغين، فإن العدد يكون 19.9 مليون [Doc 1].", "كم؟", [page]) == ""
+
+
+def test_a_marker_that_points_at_the_wrong_passage_is_moved_to_the_one_that_prints_the_figure():
+    census = _ctx("إجمالي عدد السكان في السعودية 32,175,224 نسمة عام 2022", key="a")
+    sexes = _ctx("الإناث السعوديات 9,358,131 عام 2022", key="b")
+    line = "إجمالي عدد السكان في السعودية | {} | 2022 | [Doc 2]"
+    assert "[Doc 1]" in rag.resolve_citations(line.format("32,175,224"), "اعرض النتائج", [census, sexes])
+    assert "[Doc 2]" in rag.resolve_citations(line.format("33,175,224"), "اعرض النتائج", [census, sexes])
+    right = "عدد السعوديات | 9,358,131 | 2022 | [Doc 2]"
+    assert rag.resolve_citations(right, "اعرض النتائج", [census, sexes]) == right
+
+
+def test_pages_of_the_wording_search_never_replace_an_indexed_page():
+    def row(name, page, **more):
+        return dict(document_id=name, source_page=page, chunk_index=page, text="نص " * 40, document_title=name, **more)
+    pages = [row("p", n) for n in range(1, 11)]
+    merged = page_index.merge(pages, [], 10, [row("p", 3), row("s", 1), row("s", 2), row("s", 3)])
+    assert merged[:10] == pages and [(r["document_id"], r["source_page"]) for r in merged[10:]] == [("s", 1), ("s", 2)]
+    assert page_index.shorten(merged, 8)[-2:] == merged[10:] and len(page_index.shorten(merged, 8)) == 10

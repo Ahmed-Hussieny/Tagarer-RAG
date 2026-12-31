@@ -17,10 +17,12 @@ _VISION = re.compile(r"(?:رؤية|رؤيه|Vision)(?:\s+(?:المملكة|ال�
 _GROUPED = re.compile(r"\d{1,3}(?:[,٬]\d{3})+")  # "2,022" in a table is an amount, not a year
 _YEAR_WORD = re.compile(r"(?<![\d.,])(?:19|20)\d{2}(?![\d.,]\d|\d)")
 _CALCULATION = re.compile(
-    r"[÷/×≈]|نسب|فرق|فارق|زياد|زاد|ارتف|نمو|نما|انخف|تراجع|نقص|تغير|يعادل|تعادل|يساو|تساو|محسوب|يمثل|تمثل|يشكل|تشكل|حصه|ضعف|اضعاف|اجمال|مجموع|"
+    r"[÷/×≈]|(?<!\w)(?:و|ف)?(?:ب|ل)?(?:ال)?جمع(?:ها|هما|هم)?(?!\w)|adding|نسب|فرق|فارق|زياد|زاد|ارتف|نمو|نما|انخف|تراجع|نقص|تغير|يعادل|تعادل|يساو|تساو|محسوب|يمثل|تمثل|يشكل|تشكل|حصه|ضعف|اضعاف|اجمال|مجموع|"
     r"share|ratio|percent|difference|increase|rose|grew|growth|decrease|decline|fell|change|total|sum|times|represent"
 )
-_SUM = re.compile(r"اجمال|مجموع|total|sum|combined")
+_ADDED = r"(?<!\w)(?:و|ف)?(?:ب|ل)?(?:ال)?جمع(?:ها|هما|هم)?(?!\w)"  # "بجمع", "ناتج جمع", not "جمعية"
+_SUM = re.compile(rf"اجمال|مجموع|{_ADDED}|total|sum|combined|adding")
+_WORKED_OUT_BELOW = re.compile(rf"{_ADDED}|مجموع|adding|the sum of")
 _TIMES = re.compile(r"ضعف|اضعاف|مره|مرات|times|fold")
 _WORDS = {word: str(value) for value, group in enumerate((
     "واحد واحده one", "اثنان اثنين اثنتان اثنتين عامين two", "ثلاث ثلاثه three", "اربع اربعه four", "خمس خمسه five",
@@ -237,6 +239,59 @@ def written_sums(claim: str, operands: list[str]) -> set[Decimal]:
     return totals
 
 
+_TERM = r"(\d[\d,٬]*(?:\.\d+)?)\s*(%|٪)?"
+_UNIT_WORDS = r"(?:\s*(?:مليار|مليون|ألف|تريليون|ريال|دولار|سعودي|أمريكي|نسمة|شخص|بالغ|billion|million|thousand|SAR|USD|riyals?|dollars?)(?!\w)){0,3}"
+_OPERATION = re.compile(rf"(?=(?<![\d.,]){_TERM}{_UNIT_WORDS}\s*([+÷/×*−–])\s*{_TERM})", re.IGNORECASE)
+
+
+def written_results(claim: str, missing: set[str], percents: set[str], operands: list[str]) -> set[str]:
+    """Missing figures that a calculation written out in the sentence really gives, from verified terms.
+
+    "457.7 ÷ 1,212.3 = 0.3776", "6.9 ÷ 0.28 ≈ 24.6, then 24.6 × 0.72 ≈ 17.7": each step is computed again here.
+    """
+    known = {value for figure in operands if (value := _decimal(figure)) is not None}
+    fractions = {value / 100 for value in known if format(value, "f") in percents}  # 28% written as 0.28
+    found: set[str] = set()
+    for _step in range(3):
+        for a, a_percent, sign, b, b_percent in _OPERATION.findall(claim):
+            left, right = (_decimal(re.sub("[,٬]", "", term)) for term in (a, b))
+            if not {left, right} <= known | fractions or not right:
+                continue
+            found |= {figure for figure in missing if _decimal(figure) in {left, right} & fractions}
+            result = {"+": left + right, "−": left - right, "–": left - right, "×": left * right, "*": left * right}.get(sign, left / right)
+            result /= (100 if a_percent else 1) * (100 if b_percent else 1) if sign in "×*" else 1
+            # 457.7 and 1,212.3 are themselves rounded, so their ratio is known only that closely.
+            slack = 0 if sign in "+−–" else abs(result) * sum(
+                Decimal(1).scaleb(term.as_tuple().exponent) / 2 / abs(term) for term in (left, right) if term.as_tuple().exponent < 0 and term)
+            for figure in missing - found:
+                target = _decimal(figure)
+                if target is None or _YEAR.fullmatch(figure) or _digits(figure) < 2 or figure in percents:
+                    continue
+                if abs(result - target) <= Decimal(1).scaleb(target.as_tuple().exponent) / 2 + slack:
+                    found.add(figure)
+                    known.add(target)
+    return found
+
+
+def worked_out_below(following: str) -> bool:
+    """Whether the next sentence is the addition that gives a total stated before it."""
+    return bool(_WORKED_OUT_BELOW.search(_plain(following)))
+
+
+_EDITION = re.compile(r"(?:تقرير|التقرير|نشرة|النشرة|report|bulletin)(?:\s+(?!عام|لعام|سنة)[^\d\s.،؛:]+){0,8}\s+(?:لعام|عام|سنة|لسنة|for|of)?\s*((?:19|20)\d\d)(?!\d)م?", re.IGNORECASE)
+_REPORTS = re.compile(r"ذكر|يذكر|تذكر|ذُكر|ورد|يورد|تورد|أورد|يشير|تشير|states?|reports? that|mentions?", re.IGNORECASE)
+
+
+def without_editions(claim: str, titles: list[str]) -> tuple[str, set[str]]:
+    """The sentence without the years that only name a cited report: "تقرير 2021 يذكر أن ..." dates no figure."""
+    if not _REPORTS.search(claim):
+        return claim, set()
+    known = {year for title in titles for year in _YEAR_WORD.findall(title)}
+    named = {match[1] for match in _EDITION.finditer(claim) if match[1] in known}
+    plain = _EDITION.sub(lambda match: match[0].replace(match[1], "") if match[1] in named else match[0], claim)
+    return plain, named - set(_YEAR_WORD.findall(plain))
+
+
 def derived(claim: str, missing: set[str], percents: set[str], operands: list[str],
             corrections: dict[str, str] | None = None, shares: set[str] = frozenset()) -> set[str]:
     """Figures of the claim that follow by one arithmetic step from already verified operands.
@@ -249,7 +304,7 @@ def derived(claim: str, missing: set[str], percents: set[str], operands: list[st
         return set()
     values = [value for figure in dict.fromkeys(operands) if not _YEAR.fullmatch(figure)
               and (value := _decimal(figure))][-_MAX_OPERANDS:]
-    found = set()
+    found = written_results(claim, missing, percents | shares, operands)
     written = written_sums(claim, operands)
     for figure in missing:
         target = _decimal(figure)
