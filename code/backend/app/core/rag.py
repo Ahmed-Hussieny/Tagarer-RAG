@@ -2030,7 +2030,7 @@ async def rag_query(
                 if body not in seen_text:
                     seen_text.add(body)
                     unique.setdefault((row["document_id"], row["chunk_index"]), row)
-            results = page_index.shorten(list(unique.values()), top_k)
+            results = list(unique.values())[:top_k]
     research_checks = ""
     if analysis_request:
         use_local = bool((report_id or user_id) and library.DEFAULT.exists())
@@ -2144,7 +2144,7 @@ async def rag_query(
             if body and body not in seen_text:
                 seen_text.add(body)
                 unique.setdefault((row["document_id"], row["chunk_index"]), row)
-        results = list(unique.values())[:top_k]
+        results = page_index.shorten(list(unique.values()), top_k)
 
     if page_rows:
         research_checks += (

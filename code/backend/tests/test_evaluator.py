@@ -126,3 +126,13 @@ def test_acceptance_questions_are_frozen_new_and_answerable_by_an_ideal_answer()
         unit = "%" if case["unit"] == "%" else ""
         ideal = "\n".join(f"القيمة هي {fact.split('|')[0]}{unit} [1]." for fact in case["need"])
         assert grading.grade(case, ideal, ONE) == ("correct", []), case["id"]
+
+
+def test_replay_gate_rejects_an_empty_comparison(tmp_path):
+    import subprocess
+
+    row = [dict(id="1", case="x", outcome="correct", tags=[])]
+    for name, rows in (("empty", []), ("full", row)):
+        (tmp_path / f"{name}.json").write_text(json.dumps(rows), "utf8")
+    run = lambda *names: subprocess.run([sys.executable, str(HERE / "gate.py"), *(str(tmp_path / f"{n}.json") for n in names)], capture_output=True).returncode  # noqa: E731
+    assert run("empty", "empty") and run("full", "empty") and run("empty", "full") and not run("full", "full")

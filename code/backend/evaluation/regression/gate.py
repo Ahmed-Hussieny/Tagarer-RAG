@@ -23,6 +23,8 @@ for ident, new in after.items():
     elif change > 0:
         better.append(line)
 missing = sorted(set(before) - set(after))
+if not set(before) & set(after):
+    raise SystemExit("GATE: REJECT  nothing to compare")  # an empty run must never look like a pass
 for title, lines in (("IMPROVED", better), ("LOWER BUT NOT CRITICAL", softer), ("CRITICAL REGRESSIONS", critical)):
     print(f"{title}: {len(lines)}")
     print(*("  " + line for line in lines), sep="\n")

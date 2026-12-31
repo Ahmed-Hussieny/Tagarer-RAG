@@ -220,3 +220,34 @@ def test_a_shorter_list_keeps_the_report_copies_that_follow_the_pages():
     rows = [dict(document_id=f"p{n}") for n in range(10)] + [dict(document_id=f"c{n}", copy_of="x") for n in range(3)]
     assert [row["document_id"] for row in page_index.shorten(rows, 8)] == [*(f"p{n}" for n in range(8)), "c0", "c1", "c2"]
     assert page_index.shorten(rows[:10], 8) == rows[:8]
+
+
+async def test_report_copies_reach_the_model_when_a_question_is_split_by_year(index, monkeypatch):
+    """The whole route: a question about two years keeps eight pages, and the copies behind them."""
+    publish("s.txt", "تقرير السكان", [(1, "عدد السكان في المملكة 2024 و2030 بلغ 35 مليون")])
+    page_index.build()
+    pages = [dict(document_id=f"p{n}", chunk_index=n, source_page=n, document_title="تقرير", score=1.0, retrieval_score=1.0,
+                  text=f"صفحة {n}: عدد السكان في 2024 و2030 هو {30 + n} مليون") for n in range(1, 11)]
+    copy = dict(document_id="copy", chunk_index=33, source_page=33, copy_of="x", document_title="استراتيجية", score=0.6, retrieval_score=0.6,
+                text="يرتفع عدد السكان إلى 39.5 مليون في 2030 مقارنة بعام 2024")
+    seen = {}
+
+    async def native(**_):
+        return []
+
+    async def model(query, **_):
+        return {"answer": "لا يتوفر", "model": "x", "usage": {}}
+
+    def assemble(rows, max_tokens=3000):
+        seen["rows"] = [row["document_id"] for row in rows]
+        return assembled(rows, max_tokens=max_tokens)
+
+    assembled = rag.assemble_context
+    monkeypatch.setenv("PAGE_INDEX_RETRIEVAL", "1")
+    monkeypatch.setattr(rag, "hybrid_search", native)
+    monkeypatch.setattr(rag, "generate_answer", model)
+    monkeypatch.setattr(rag, "assemble_context", assemble)
+    monkeypatch.setattr(rag.page_index, "search", lambda *a, **k: list(pages))
+    monkeypatch.setattr(rag.page_index, "merge", lambda *a, **k: [*pages, copy])
+    await rag.rag_query("إذا استمر معدل نمو السكان المسجل عام 2024، فكم سيبلغ عدد سكان المملكة عام 2030؟", top_k=8, user_id="u")
+    assert seen["rows"][-1] == "copy" and len(seen["rows"]) == 9
