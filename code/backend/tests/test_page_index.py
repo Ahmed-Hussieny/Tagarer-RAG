@@ -214,3 +214,9 @@ def test_report_copies_after_the_pages_keep_room_for_the_sentence_with_the_figur
     assert [row["document_id"] for row in kept[10:]] == ["c0", "c1", "c2"]
     assert all("94.5%" in row["text"] for row in kept[10:])
     assert sum(rag.count_tokens(row["text"]) for row in kept) <= 7500
+
+
+def test_a_shorter_list_keeps_the_report_copies_that_follow_the_pages():
+    rows = [dict(document_id=f"p{n}") for n in range(10)] + [dict(document_id=f"c{n}", copy_of="x") for n in range(3)]
+    assert [row["document_id"] for row in page_index.shorten(rows, 8)] == [*(f"p{n}" for n in range(8)), "c0", "c1", "c2"]
+    assert page_index.shorten(rows[:10], 8) == rows[:8]

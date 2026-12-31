@@ -10,10 +10,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.chat import visible_sources
 from app.api.deps import ClaimsUser, get_current_user
 from app.core.config import settings
 from app.core import build_info
-from app.core.credit_usage import charge_answer, deduct_query_credits
+from app.core.credit_usage import charge_answer, deduct_query_credits, precheck_query_credits
 from app.core.database import get_db
 from app.core.embeddings import generate_embedding
 from app.core.llm import LLMBusyError
@@ -95,6 +96,10 @@ async def ask(
     """
     start = time.time()
 
+    denied = await precheck_query_credits(current_user.id, settings.CREDIT_COST_PER_QUERY, db)
+    if denied:  # before any paid call, as in the chat route
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail=denied)
+
     # 0. Semantic cache lookup (skips RAG + LLM entirely on hit). Follow-up
     # questions depend on the conversation, so they are never cached.
     cache_hit = False
@@ -121,6 +126,9 @@ async def ask(
             cached = get_cached(query_embedding, cache_params)
         except Exception:
             query_embedding, cached = None, None
+    # A file deleted or a report withdrawn since then must not be quoted from an old answer.
+    if cached and len(await visible_sources(cached.get("sources") or [], current_user.id, db)) < len(cached.get("sources") or []):
+        cached = None
 
     if cached:
         cache_hit = True

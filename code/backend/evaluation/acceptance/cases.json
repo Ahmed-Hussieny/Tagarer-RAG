@@ -1,0 +1,3419 @@
+[
+ {
+  "id": "A001",
+  "question": "كم بلغ عدد شركات التقنية المالية في السعودية عام 2023 وفق تقرير برنامج تطوير القطاع المالي؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "investment",
+  "need": [
+   "216"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_e7c956e4ff39bcae0af6164216ed27c37ff4a7918aa032307d3874ae4c074944",
+    "title": "التقرير السنوي لبرنامج تطوير القطاع المالي 2023م",
+    "page": 8,
+    "printed": [
+     "216"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A002",
+  "question": "كم بلغت قيمة الاستثمارات في الشركات السعودية الناشئة عام 2022 وما نسبة نموها؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "investment",
+  "need": [
+   "987",
+   "72"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_c066c946dd4f4cf1402dda939af57cabfaad98a20318b06b6de601aee8480e6a",
+    "title": "التقرير السنوي لحالة الاقتصاد السعودي لعام 2022م",
+    "page": 44,
+    "printed": [
+     "987",
+     "72"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A003",
+  "question": "كم بلغت نسبة الزيادة السنوية في تراخيص الاستثمار في السعودية في الربع الرابع من 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "investment",
+  "need": [
+   "30.9"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_d360b0d36d182b55214cb363b9f5ca7cb88209760e924369d1133ba187e2fd0f",
+    "title": "الموجز البياني الاقتصادي والاستثماري للمملكة العربية السعودية الربع الرابع لعام 2022م",
+    "page": 6,
+    "printed": [
+     "30.9"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A004",
+  "question": "كم بلغ إجمالي تكوين رأس المال الثابت الاسمي في السعودية في الربع الرابع من 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "investment",
+  "need": [
+   "267.8"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "مليار ريال",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_d360b0d36d182b55214cb363b9f5ca7cb88209760e924369d1133ba187e2fd0f",
+    "title": "الموجز البياني الاقتصادي والاستثماري للمملكة العربية السعودية الربع الرابع لعام 2022م",
+    "page": 34,
+    "printed": [
+     "267.8"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A005",
+  "question": "عند أي مستوى أغلق مؤشر السوق الموازي (نمو) في نهاية الربع الرابع من 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "investment",
+  "need": [
+   "19,417"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_22f9b56fe8978fced304f934c03f858e6e5e58e04855bacf92041e7c913c85a9",
+    "title": "راصد الاقتصاد والاستثمار السعودي - الربع الرابع لعام 2022م",
+    "page": 15,
+    "printed": [
+     "19,417"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A006",
+  "question": "كم عدد القروض التي منحها بنك التنمية الاجتماعية خلال الفترة 2015-2020 وكم إجمالي مبالغها؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "investment",
+  "need": [
+   "865,330",
+   "52.48|52.5"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ef68ae626cd6d85ded62499bbc87baabe1d810ab4488d9cb299f678677bba16c",
+    "title": "بنك التنمية الاجتماعية - تقرير تحليل بيانات القروض للفترة 2015- 2020م",
+    "page": 3,
+    "printed": [
+     "865,330",
+     "52.48"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A007",
+  "question": "كم عدد موظفي شركات التمويل في النصف الأول من 2023 وكم نسبة التوطين فيها؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "investment",
+  "need": [
+   "6,074",
+   "86"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_d3dbcb4fab9fb26ad64a9e50c2a98c794134b907d47b99b98b696eb896e91052",
+    "title": "الأداء النصف سنوي لقطاع شركات التمويل وإعادة التمويل العقاري لعام 2023م",
+    "page": 10,
+    "printed": [
+     "6,074",
+     "86"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A008",
+  "question": "How many investment deals were closed in Saudi Arabia in Q3 2023 according to MISA?",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "english",
+  "sector": "investment",
+  "need": [
+   "19"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_40ef664b3997b1f5dfd861b065299f2ceb98d6a2f9367dd4ba40c6062a0e02d7",
+    "title": "موجز الاقتصاد والاستثمار السعودي الربع الثالث لعام 2023 (انجليزي)",
+    "page": 30,
+    "printed": [
+     "19"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A009",
+  "question": "كم بلغ عرض النقود (ن3) في السعودية في الربع الرابع من 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "investment",
+  "need": [
+   "2,495|2.495|2.5"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_17fa1eb211f429ba8b342414eb48f02889f71bd38a6baf5346559de8760816c6",
+    "title": "التقرير الاقتصادي الربعي الربع الرابع لعام 2022م",
+    "page": 60,
+    "printed": [
+     "2,495"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A010",
+  "question": "كم انخفض الناتج المحلي الإجمالي الحقيقي للسعودية في الربع الثالث من 2023 على أساس سنوي، وكم تراجعت الأنشطة النفطية؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "economy",
+  "need": [
+   "4.4",
+   "17.0|17"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_661cd49e5964e0b8c87895574aedce78e14b31c4483655a2338a661e323868e0",
+    "title": "التقرير الاقتصادي الربعي الربع الثالث لعام 2023م",
+    "page": 3,
+    "printed": [
+     "4.4",
+     "17.0"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A011",
+  "question": "كم بلغت نسبة ارتفاع الرقم القياسي لأسعار الجملة في السعودية في الربع الثالث من 2021 على أساس سنوي؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "economy",
+  "need": [
+   "11.9"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_0a029a65ae3d8d7cb46eef30443a3317040acb1771173c91d991ae8c961afd26",
+    "title": "تقرير التضخم للربع الثالث لعام 2021م",
+    "page": 3,
+    "printed": [
+     "11.9"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A012",
+  "question": "كم ارتفع الرقم القياسي لأسعار الجملة سنويًا في الربع الرابع من 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "economy",
+  "need": [
+   "16.1"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_e777569064f01515aa8b126cd6a968e123fe91b91a16f8b8733450c78ef9cec5",
+    "title": "تقرير التضخم للربع الرابع لعام 2018م",
+    "page": 6,
+    "printed": [
+     "16.1"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A013",
+  "question": "كم بلغ معدل التضخم السنوي في قسم النقل في السعودية خلال الربع الرابع من 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "economy",
+  "need": [
+   "11.8"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_e777569064f01515aa8b126cd6a968e123fe91b91a16f8b8733450c78ef9cec5",
+    "title": "تقرير التضخم للربع الرابع لعام 2018م",
+    "page": 3,
+    "printed": [
+     "11.8"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A014",
+  "question": "كم تراجعت أسعار قسم الملابس والأحذية سنويًا في الربع الثاني من 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "economy",
+  "need": [
+   "8.2"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_e12c3b9c544e3f3fcffd47fed192f0d59499366f2a8888e04166b2dca1f7ec6f",
+    "title": "تقرير التضخم للربع الثاني لعام 2018م",
+    "page": 3,
+    "printed": [
+     "8.2"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A015",
+  "question": "قارن تراجع أسعار الملابس والأحذية السنوي بين الربع الثاني والربع الرابع من 2018.",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "comparison",
+  "sector": "economy",
+  "need": [
+   "8.2",
+   "4.2"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_e12c3b9c544e3f3fcffd47fed192f0d59499366f2a8888e04166b2dca1f7ec6f",
+    "title": "تقرير التضخم للربع الثاني لعام 2018م",
+    "page": 3,
+    "printed": [
+     "8.2"
+    ]
+   },
+   {
+    "doc": "lib_e777569064f01515aa8b126cd6a968e123fe91b91a16f8b8733450c78ef9cec5",
+    "title": "تقرير التضخم للربع الرابع لعام 2018م",
+    "page": 5,
+    "printed": [
+     "4.2"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A016",
+  "question": "كم سجل مؤشر مديري المشتريات للقطاع الخاص غير النفطي السعودي في ديسمبر 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "economy",
+  "need": [
+   "56.9"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_17fa1eb211f429ba8b342414eb48f02889f71bd38a6baf5346559de8760816c6",
+    "title": "التقرير الاقتصادي الربعي الربع الرابع لعام 2022م",
+    "page": 4,
+    "printed": [
+     "56.9"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A017",
+  "question": "What growth rate did the IMF project for the Saudi economy in its October 2023 outlook?",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "english",
+  "sector": "economy",
+  "need": [
+   "0.8"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_40ef664b3997b1f5dfd861b065299f2ceb98d6a2f9367dd4ba40c6062a0e02d7",
+    "title": "موجز الاقتصاد والاستثمار السعودي الربع الثالث لعام 2023 (انجليزي)",
+    "page": 7,
+    "printed": [
+     "0.8"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A018",
+  "question": "By how much did Saudi Arabia's Industrial Production Index fall in Q3 2023?",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "english",
+  "sector": "economy",
+  "need": [
+   "11.0|11"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_40ef664b3997b1f5dfd861b065299f2ceb98d6a2f9367dd4ba40c6062a0e02d7",
+    "title": "موجز الاقتصاد والاستثمار السعودي الربع الثالث لعام 2023 (انجليزي)",
+    "page": 19,
+    "printed": [
+     "11.0"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A019",
+  "question": "كم بلغت قيمة عمليات نقاط البيع في السعودية في الربع الثالث من 2023 مقارنة بالربع نفسه من 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "economy",
+  "need": [
+   "155|154",
+   "143"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "مليار ريال",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_661cd49e5964e0b8c87895574aedce78e14b31c4483655a2338a661e323868e0",
+    "title": "التقرير الاقتصادي الربعي الربع الثالث لعام 2023م",
+    "page": 32,
+    "printed": [
+     "155",
+     "143"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A020",
+  "question": "كم بلغت السحوبات النقدية من أجهزة الصرف الآلي في السعودية في مارس 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "economy",
+  "need": [
+   "31.9"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "مليار ريال",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_037f67c9ca55646a073b614c1534cee449fcd6f1af1d2ece1ae11375f03b94ef",
+    "title": "التقرير الاقتصادي الربعي الربع الأول لعام 2023م",
+    "page": 55,
+    "printed": [
+     "31.9"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A021",
+  "question": "كم بلغت حصة المدفوعات الإلكترونية في السعودية عام 2021؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "economy",
+  "need": [
+   "57"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_c066c946dd4f4cf1402dda939af57cabfaad98a20318b06b6de601aee8480e6a",
+    "title": "التقرير السنوي لحالة الاقتصاد السعودي لعام 2022م",
+    "page": 38,
+    "printed": [
+     "57"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A022",
+  "question": "كم بلغت الإيرادات النفطية الفعلية للسعودية عام 2019؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "budget",
+  "need": [
+   "594,424|594.4|594"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_e552bf6e1b9f78f735e61ac3208190cced06f8ffb370626dde3fa0c7ec37a350",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الثالث لعام 2020م.",
+    "page": 7,
+    "printed": [
+     "594,424"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A023",
+  "question": "كم كان العجز المقدر في ميزانية السعودية لعام 2020 عند إقرارها؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "budget",
+  "need": [
+   "186,935|186.9|187"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_e552bf6e1b9f78f735e61ac3208190cced06f8ffb370626dde3fa0c7ec37a350",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الثالث لعام 2020م.",
+    "page": 7,
+    "printed": [
+     "186,935"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A024",
+  "question": "كم بلغت الإيرادات غير النفطية الفعلية للسعودية عام 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "budget",
+  "need": [
+   "294,370|294.4|294"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_95d733c98d5b60149353d10e39ab8dc423c70fa163c411ef256a25e321c83140",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الرابع لعام 2019م.",
+    "page": 7,
+    "printed": [
+     "294,370"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A025",
+  "question": "كم بلغ إجمالي الإيرادات الفعلية للميزانية السعودية عام 2017؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "budget",
+  "need": [
+   "691,505|691.5|692"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_01645d6f8bddec43f8a1f4929b1b8f4c1304776742ea02ceba877bd7a2664e6a",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الأول لعام 2018م.",
+    "page": 7,
+    "printed": [
+     "691,505"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A026",
+  "question": "كم بلغت المصروفات الفعلية للميزانية السعودية عام 2016؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "budget",
+  "need": [
+   "830,513|830.5|831"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_cad678ae7baff0e98027c2bdefc94e2a5b1d8ee64b4819910c6e45253bc29f8e",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الأول لعام 2017م.",
+    "page": 7,
+    "printed": [
+     "830,513"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A027",
+  "question": "كم بلغ الفائض الفعلي في ميزانية السعودية لعام 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "budget",
+  "need": [
+   "103,855|103.9|104"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_94866990597a074cfdca7d1a13c85795877e13d0d1a7867901b9af69c2d485b0",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الأول لعام 2023م.",
+    "page": 4,
+    "printed": [
+     "103,855"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A028",
+  "question": "كم بلغ فائض ميزانية السعودية في الربع الثالث من 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "budget",
+  "need": [
+   "14|14.1"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "مليار ريال",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_f1ccad3ada3b64b06681e06bdd75a49e725b60524f628db217d44b75bb6f9f00",
+    "title": "التقرير الاقتصادي الربعي الربع الثالث لعام 2022م",
+    "page": 5,
+    "printed": [
+     "14"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A029",
+  "question": "كم بلغت مساهمة الإيرادات غير النفطية في إجمالي الإيرادات الحكومية السعودية عام 2020؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "budget",
+  "need": [
+   "47"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_c066c946dd4f4cf1402dda939af57cabfaad98a20318b06b6de601aee8480e6a",
+    "title": "التقرير السنوي لحالة الاقتصاد السعودي لعام 2022م",
+    "page": 29,
+    "printed": [
+     "47"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A030",
+  "question": "كم عدد المنافسات الحكومية التي انطبقت عليها آلية القائمة الإلزامية عام 2022 وكم قيمتها؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "budget",
+  "need": [
+   "50,984",
+   "57.93|57.9"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_c14e69df0481d694661d0a1d0dcbede85c7f28776f99eda88a830f23f59db435",
+    "title": "التقرير السنوي لهيئة المحتوى المحلي والمشتريات الحكومية لعام 2022م",
+    "page": 68,
+    "printed": [
+     "50984",
+     "57.93"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A031",
+  "question": "احسب نسبة الإيرادات غير النفطية الفعلية من إجمالي الإيرادات الفعلية للسعودية عام 2019.",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "calculation",
+  "sector": "budget",
+  "need": [
+   "35.9|35.87|35.86"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_e552bf6e1b9f78f735e61ac3208190cced06f8ffb370626dde3fa0c7ec37a350",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الثالث لعام 2020م.",
+    "page": 7,
+    "printed": [
+     "332,422",
+     "926,845"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A032",
+  "question": "احسب نسبة التغير في الإيرادات النفطية الفعلية بين عامي 2018 و2019.",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "calculation",
+  "sector": "budget",
+  "need": [
+   "2.75|2.8|2.7"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_95d733c98d5b60149353d10e39ab8dc423c70fa163c411ef256a25e321c83140",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الرابع لعام 2019م.",
+    "page": 7,
+    "printed": [
+     "611,239"
+    ]
+   },
+   {
+    "doc": "lib_e552bf6e1b9f78f735e61ac3208190cced06f8ffb370626dde3fa0c7ec37a350",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الثالث لعام 2020م.",
+    "page": 7,
+    "printed": [
+     "594,424"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A033",
+  "question": "كم زادت المصروفات الفعلية للميزانية السعودية بالنسبة المئوية من 2016 إلى 2017؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "calculation",
+  "sector": "budget",
+  "need": [
+   "11.98|12.0|12|11.97"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_cad678ae7baff0e98027c2bdefc94e2a5b1d8ee64b4819910c6e45253bc29f8e",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الأول لعام 2017م.",
+    "page": 7,
+    "printed": [
+     "830,513"
+    ]
+   },
+   {
+    "doc": "lib_01645d6f8bddec43f8a1f4929b1b8f4c1304776742ea02ceba877bd7a2664e6a",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الأول لعام 2018م.",
+    "page": 7,
+    "printed": [
+     "929,997"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A034",
+  "question": "احسب الفرق بين الإيرادات الفعلية والإيرادات المقدرة في ميزانية السعودية لعام 2022.",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "calculation",
+  "sector": "budget",
+  "need": [
+   "223,074|223.1|223"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_94866990597a074cfdca7d1a13c85795877e13d0d1a7867901b9af69c2d485b0",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الأول لعام 2023م.",
+    "page": 4,
+    "printed": [
+     "1,268,164",
+     "1,045,090"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A035",
+  "question": "كم عدد الأسر المعيشية السعودية وغير السعودية في تعداد 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "population",
+  "need": [
+   "4,153,497",
+   "4,021,177"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_42ead03ec5338323e36832acf74957abf7b96ccd79bea868bb797ecbe8c0cf23",
+    "title": "تقرير الأسرة لعام 2022م.",
+    "page": 6,
+    "printed": [
+     "4,153,497",
+     "4,021,177"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A036",
+  "question": "ما متوسط حجم الأسرة المعيشية في السعودية حسب تعداد 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "population",
+  "need": [
+   "3.7"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_42ead03ec5338323e36832acf74957abf7b96ccd79bea868bb797ecbe8c0cf23",
+    "title": "تقرير الأسرة لعام 2022م.",
+    "page": 4,
+    "printed": [
+     "3.7"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A037",
+  "question": "كم نسبة الأسر المعيشية المكونة من فرد واحد في السعودية حسب تعداد 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "population",
+  "need": [
+   "26.1"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_42ead03ec5338323e36832acf74957abf7b96ccd79bea868bb797ecbe8c0cf23",
+    "title": "تقرير الأسرة لعام 2022م.",
+    "page": 4,
+    "printed": [
+     "26.1"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A038",
+  "question": "كيف تغيرت نسبة إعالة الأطفال السعوديين بين عامي 2010 و2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "comparison",
+  "sector": "population",
+  "need": [
+   "68.8",
+   "56.3"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_42ead03ec5338323e36832acf74957abf7b96ccd79bea868bb797ecbe8c0cf23",
+    "title": "تقرير الأسرة لعام 2022م.",
+    "page": 11,
+    "printed": [
+     "68.8",
+     "56.3"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A039",
+  "question": "كيف تغيرت نسبة إعالة كبار السن السعوديين بين 2010 و2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "comparison",
+  "sector": "population",
+  "need": [
+   "5.2",
+   "5.7"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_42ead03ec5338323e36832acf74957abf7b96ccd79bea868bb797ecbe8c0cf23",
+    "title": "تقرير الأسرة لعام 2022م.",
+    "page": 11,
+    "printed": [
+     "5.2",
+     "5.7"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A040",
+  "question": "كم بلغ معدل المواليد لكل ألف نسمة في السعودية عام 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "population",
+  "need": [
+   "14.3"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 21,
+    "printed": [
+     "14.3"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A041",
+  "question": "What share of Saudi Arabia's population was under 15 years old in 2018?",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "english",
+  "sector": "population",
+  "need": [
+   "24.6"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 21,
+    "printed": [
+     "24.6"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A042",
+  "question": "كم الفرق بين عدد الأسر المعيشية السعودية وغير السعودية في تعداد 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "calculation",
+  "sector": "population",
+  "need": [
+   "132,320"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_42ead03ec5338323e36832acf74957abf7b96ccd79bea868bb797ecbe8c0cf23",
+    "title": "تقرير الأسرة لعام 2022م.",
+    "page": 6,
+    "printed": [
+     "4,153,497",
+     "4,021,177"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A043",
+  "question": "كم بلغ حجم الصفقات العقارية في السعودية في نهاية 2022 وكم عددها؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "housing",
+  "need": [
+   "333",
+   "310"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_72ddc4634631441b5438f662ee651e5a80ef78180f66f86ad49dfc39c78d766e",
+    "title": "التقرير السنوي للهيئة العامة للعقار لعام 2022م",
+    "page": 11,
+    "printed": [
+     "333",
+     "310"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A044",
+  "question": "كم بلغ حجم قطاع الإيجار في السعودية في تقرير الهيئة العامة للعقار لعام 2022، وكم حصة العقود السكنية منه؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "housing",
+  "need": [
+   "335",
+   "70"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_72ddc4634631441b5438f662ee651e5a80ef78180f66f86ad49dfc39c78d766e",
+    "title": "التقرير السنوي للهيئة العامة للعقار لعام 2022م",
+    "page": 11,
+    "printed": [
+     "335",
+     "70"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A045",
+  "question": "كيف تغير عدد منشآت الوساطة العقارية بين 2020 و2021؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "comparison",
+  "sector": "housing",
+  "need": [
+   "489",
+   "1,048"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_3652cb347ff5dc2a784566bbbe7578e6b10fee0bdecc6becb921306e38a70146",
+    "title": "التقرير السنوي للهيئة العامة للعقار لعام 2021م",
+    "page": 12,
+    "printed": [
+     "489",
+     "1048"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A046",
+  "question": "كم عدد الدورات التي نفذها المعهد العقاري السعودي عام 2018 وكم متدربًا استفاد منها؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "housing",
+  "need": [
+   "118",
+   "2,873"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_9f9cf4592163f3baa1e8082464714e5cdc224453c2713bb00e2f9a0dffb94e24",
+    "title": "التقرير السنوي للهيئة العامة للعقار لعام 2018م",
+    "page": 68,
+    "printed": [
+     "118",
+     "2873"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A047",
+  "question": "كم كان عدد العاملين في الهيئة العامة للعقار عام 2019 وكم نسبة النساء منهم؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "housing",
+  "need": [
+   "68",
+   "16"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_6e05be2e307ffc2787ff56961f295e72d6a33d9795f08cf97522b804c2c92f21",
+    "title": "التقرير السنوي للهيئة العامة للعقار لعام 2019م",
+    "page": 36,
+    "printed": [
+     "68",
+     "16"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A048",
+  "question": "كم نسبة إصابات العمل لغير السعوديين من إجمالي الإصابات في نشاط التشييد حسب تقرير قطاع المقاولات لعام 2021؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "housing",
+  "need": [
+   "96"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_73712119219e8525bf3d6685292558fb8cefe396c3ec984747479d3f34c314ee",
+    "title": "التقرير الإحصائي السنوي لقطاع المقاولات لعام 2021م.",
+    "page": 30,
+    "printed": [
+     "96"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A049",
+  "question": "كم عدد الحجاج القادمين من الخارج برًا في 2016 وفي 2019؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "comparison",
+  "sector": "tourism",
+  "need": [
+   "65,766",
+   "96,209"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_7ec715ebc47db42b1b5d55591340afcfe78f5a558c804170db5a2a9589658af4",
+    "title": "تقرير البيئة الاستثمارية للحج والعمرة لعام 2023م",
+    "page": 32,
+    "printed": [
+     "65,766",
+     "96,209"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A050",
+  "question": "كم عدد الحجاج القادمين من الخارج عبر المنافذ البحرية في 2016 و2019؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "comparison",
+  "sector": "tourism",
+  "need": [
+   "12,717",
+   "17,239"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_7ec715ebc47db42b1b5d55591340afcfe78f5a558c804170db5a2a9589658af4",
+    "title": "تقرير البيئة الاستثمارية للحج والعمرة لعام 2023م",
+    "page": 33,
+    "printed": [
+     "12,717",
+     "17,239"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A051",
+  "question": "كم متطوعًا ساعد في موسم حج 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "tourism",
+  "need": [
+   "100,570"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_7ec715ebc47db42b1b5d55591340afcfe78f5a558c804170db5a2a9589658af4",
+    "title": "تقرير البيئة الاستثمارية للحج والعمرة لعام 2023م",
+    "page": 23,
+    "printed": [
+     "100,570"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A052",
+  "question": "كيف تغير عدد شركات العمرة بين 2016 و2019؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "comparison",
+  "sector": "tourism",
+  "need": [
+   "48",
+   "757"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_7ec715ebc47db42b1b5d55591340afcfe78f5a558c804170db5a2a9589658af4",
+    "title": "تقرير البيئة الاستثمارية للحج والعمرة لعام 2023م",
+    "page": 40,
+    "printed": [
+     "48",
+     "757"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A053",
+  "question": "كم يبلغ إجمالي أطوال الطرق في مكة المكرمة والمدينة المنورة؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "tourism",
+  "need": [
+   "13,300"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_7ec715ebc47db42b1b5d55591340afcfe78f5a558c804170db5a2a9589658af4",
+    "title": "تقرير البيئة الاستثمارية للحج والعمرة لعام 2023م",
+    "page": 32,
+    "printed": [
+     "13,300"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A054",
+  "question": "كم صندوقًا من ماء زمزم كان يوزع يوميًا في المتوسط في موسم حج 2019؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "tourism",
+  "need": [
+   "44,500"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_7ec715ebc47db42b1b5d55591340afcfe78f5a558c804170db5a2a9589658af4",
+    "title": "تقرير البيئة الاستثمارية للحج والعمرة لعام 2023م",
+    "page": 37,
+    "printed": [
+     "44,500"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A055",
+  "question": "كم رأس مال صندوق التنمية السياحي عند تأسيسه؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "tourism",
+  "need": [
+   "15"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_706c306e9b5e7f8eda95b2ea6d35e14ef5902f99ec544a18a5c8a565e7779275",
+    "title": "مرصد المنشآت الصغيرة والمتوسطة الربع الثاني لعام 2023م",
+    "page": 14,
+    "printed": [
+     "15"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A056",
+  "question": "كم حاجًا ومعتمرًا يستهدف برنامج خدمة ضيوف الرحمن استضافتهم بحلول 2030؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "tourism",
+  "need": [
+   "30"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_7ec715ebc47db42b1b5d55591340afcfe78f5a558c804170db5a2a9589658af4",
+    "title": "تقرير البيئة الاستثمارية للحج والعمرة لعام 2023م",
+    "page": 6,
+    "printed": [
+     "30"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A057",
+  "question": "كم كان متوسط العمر المتوقع عند الولادة في السعودية عام 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "health",
+  "need": [
+   "75"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 21,
+    "printed": [
+     "75"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A058",
+  "question": "كم معدل وفيات الرضع لكل ألف مولود حي في السعودية عام 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "health",
+  "need": [
+   "6.3"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 21,
+    "printed": [
+     "6.3"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A059",
+  "question": "كم عدد الممرضين في وزارة الصحة السعودية عام 2018 وكم نسبة السعوديين منهم؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "health",
+  "need": [
+   "105,473",
+   "59|59.4"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 37,
+    "printed": [
+     "105473",
+     "59"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A060",
+  "question": "كم صيدليًا لكل عشرة آلاف نسمة في السعودية عام 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "health",
+  "need": [
+   "8.7"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 21,
+    "printed": [
+     "8.7"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A061",
+  "question": "كم عدد المستشفيات والأسرة في جميع القطاعات الصحية بالسعودية عام 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "health",
+  "need": [
+   "494",
+   "75,225"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 41,
+    "printed": [
+     "494",
+     "75225"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A062",
+  "question": "How many hospitals did the Saudi Ministry of Health have in 2018, and how many beds?",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "english",
+  "sector": "health",
+  "need": [
+   "284",
+   "43,680"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 37,
+    "printed": [
+     "284",
+     "43680"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A063",
+  "question": "كم حالة درن غير رئوي سُجلت في السعودية عام 2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "health",
+  "need": [
+   "821"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 174,
+    "printed": [
+     "821"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A064",
+  "question": "كم شخصًا يغطيهم نظام الرعاية الصحية العام في السعودية وكم نسبتهم وفق دراسة هيكل قطاع التأمين الصحي؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "health",
+  "need": [
+   "22.2",
+   "64"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_099ae6da1f81789627095b58e61c0a5412ed08f1033687bad0d8a235c175a0f5",
+    "title": "دراسة هيكل قطاع التأمين الصحي وأثر سلوك المنشآت العاملة فيه على المنافسة لعام 2022م",
+    "page": 8,
+    "printed": [
+     "22.2",
+     "64"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A065",
+  "question": "احسب نسبة مستشفيات القطاع الخاص من إجمالي المستشفيات في السعودية عام 2018.",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "calculation",
+  "sector": "health",
+  "need": [
+   "33.0|33"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 41,
+    "printed": [
+     "163",
+     "494"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A066",
+  "question": "كم زاد عدد الأسرة في جميع القطاعات الصحية بالسعودية بين 2014 و2018؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "calculation",
+  "sector": "health",
+  "need": [
+   "7,228"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 41,
+    "printed": [
+     "75225",
+     "67997"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A067",
+  "question": "احسب نسبة الأطباء السعوديين من إجمالي أطباء وزارة الصحة عام 2018.",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "calculation",
+  "sector": "health",
+  "need": [
+   "40.7|40.74|41"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 37,
+    "printed": [
+     "20252",
+     "49708"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A068",
+  "question": "كم عدد الفرص الوظيفية التي وفرتها المؤسسة العامة للتدريب التقني والمهني عبر التنسيق الوظيفي عام 2021؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "education",
+  "need": [
+   "54,276"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_8de9bfcd54fe4bd907dac5990e5ac18c59081f3289fefa21b365d9e5c9ad8020",
+    "title": "التقرير السنوي مؤسسة العامة للتدريب التقني والمهني لعام 2021م",
+    "page": 27,
+    "printed": [
+     "54,276"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A069",
+  "question": "كم عدد المقبولين والخريجين في الكليات التقنية العالمية في تقرير المؤسسة العامة للتدريب التقني والمهني لعام 2021؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "education",
+  "need": [
+   "2,615",
+   "2,178"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_8de9bfcd54fe4bd907dac5990e5ac18c59081f3289fefa21b365d9e5c9ad8020",
+    "title": "التقرير السنوي مؤسسة العامة للتدريب التقني والمهني لعام 2021م",
+    "page": 57,
+    "printed": [
+     "2,615",
+     "2,178"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A070",
+  "question": "بكم استحوذت شركة الخليج للتدريب والتعليم على 60% من مدارس الرقي الأهلية؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "education",
+  "need": [
+   "12,817,128|12.8"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_bbf3b9d20b19005e2694e57042fde7d17440ae238827bcab3387a58ffec303e7",
+    "title": "التقرير السنوي لشركة الخليج للتدريب والتعليم لعام 2022م",
+    "page": 20,
+    "printed": [
+     "12,817,128"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A071",
+  "question": "كيف تغير معدل البطالة لدى السعوديات بين الربع الثالث من 2022 والربع الثالث من 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "comparison",
+  "sector": "labour",
+  "need": [
+   "20.5",
+   "16.3"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_661cd49e5964e0b8c87895574aedce78e14b31c4483655a2338a661e323868e0",
+    "title": "التقرير الاقتصادي الربعي الربع الثالث لعام 2023م",
+    "page": 23,
+    "printed": [
+     "20.5",
+     "16.3"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A072",
+  "question": "كم بلغ معدل البطالة بين السعوديين في الربع الثالث من 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "labour",
+  "need": [
+   "9.9"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_17fa1eb211f429ba8b342414eb48f02889f71bd38a6baf5346559de8760816c6",
+    "title": "التقرير الاقتصادي الربعي الربع الرابع لعام 2022م",
+    "page": 5,
+    "printed": [
+     "9.9"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A073",
+  "question": "كم بلغ معدل المشاركة في القوى العاملة لإجمالي السكان في السعودية في الربع الثالث من 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "labour",
+  "need": [
+   "61.5"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_22f9b56fe8978fced304f934c03f858e6e5e58e04855bacf92041e7c913c85a9",
+    "title": "راصد الاقتصاد والاستثمار السعودي - الربع الرابع لعام 2022م",
+    "page": 14,
+    "printed": [
+     "61.5"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A074",
+  "question": "كيف تغيرت نسبة السعوديات العاملات في القطاع الخاص بين الربع الأول من 2020 والربع الثاني من 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "comparison",
+  "sector": "labour",
+  "need": [
+   "44.4",
+   "61.4"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_f1ccad3ada3b64b06681e06bdd75a49e725b60524f628db217d44b75bb6f9f00",
+    "title": "التقرير الاقتصادي الربعي الربع الثالث لعام 2022م",
+    "page": 75,
+    "printed": [
+     "44.4",
+     "61.4"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A075",
+  "question": "كم بلغت نسبة مشاركة المرأة في قطاع الاتصالات والتقنية في السعودية عام 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "labour",
+  "need": [
+   "33.41|33.4"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_16cb310f2dd17859514e8f78eb67fa60dc1e2fb23d0172178bf6062aca76c883",
+    "title": "تقرير الاستدامة في قطاع الاتصالات والفضاء والتقنية في المملكة العربية السعودية لعام 2023م",
+    "page": 26,
+    "printed": [
+     "33.41"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A076",
+  "question": "كم عدد المشتركين غير السعوديين في التأمينات الاجتماعية عام 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "labour",
+  "need": [
+   "7,342,930"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_23276adc5a1b0efbcd38e4288aaf3ac80c67129a9e2e6c621b87ad9f46c065cc",
+    "title": "التقرير الإحصائي لعام 2022م",
+    "page": 31,
+    "printed": [
+     "7,342,930"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A077",
+  "question": "كم عدد المستفيدين من نظام ساند للتعطل عن العمل عام 2019؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "labour",
+  "need": [
+   "62,748"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_86e494b863fec615bc580653a8a4febf400160cc9de667b223cbe7b2a6191489",
+    "title": "التقرير الإحصائي لعام 2019م",
+    "page": 35,
+    "printed": [
+     "62,748"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A078",
+  "question": "كم نسبة الزيادة في إصابات العمل المسجلة لدى التأمينات الاجتماعية بين 2021 و2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "calculation",
+  "sector": "labour",
+  "need": [
+   "5.8|5.79"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_23276adc5a1b0efbcd38e4288aaf3ac80c67129a9e2e6c621b87ad9f46c065cc",
+    "title": "التقرير الإحصائي لعام 2022م",
+    "page": 37,
+    "printed": [
+     "29,644",
+     "28,021"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A079",
+  "question": "كم عدد من وظفهم صندوق تنمية الموارد البشرية من خلال الفروع الثابتة في الربع الأول من 2020؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "labour",
+  "need": [
+   "17,048"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_6a875b1011fe072d901fbf0648d55d5a6f397b1224cd7b035ceb44b280565adb",
+    "title": "تقرير صندوق تنمية الموارد البشرية الربع الأول لعام 2020م",
+    "page": 14,
+    "printed": [
+     "17048"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A080",
+  "question": "ما الحد الأدنى لأجر المهندس لاحتسابه في نسبة التوطين وفق قرار توطين المهن الهندسية عام 2020؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "labour",
+  "need": [
+   "7,000"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_d461cf35cfa8b0c7e96105211fb68591e1b6e98d04b877cfaaf923d2b05c2ead",
+    "title": "منجزات وزارة الموارد البشرية والتنمية الاجتماعية للربع الثالث لعام 2020م",
+    "page": 6,
+    "printed": [
+     "7000"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A081",
+  "question": "بكم نقطة مئوية انخفض معدل بطالة السعوديات بين الربع الثالث 2022 والربع الثالث 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "calculation",
+  "sector": "labour",
+  "need": [
+   "4.2"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_661cd49e5964e0b8c87895574aedce78e14b31c4483655a2338a661e323868e0",
+    "title": "التقرير الاقتصادي الربعي الربع الثالث لعام 2023م",
+    "page": 23,
+    "printed": [
+     "20.5",
+     "16.3"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A082",
+  "question": "كم نسبة المنشآت الصغيرة والمتوسطة من إجمالي المنشآت في السعودية عام 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "business",
+  "need": [
+   "99.7"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_706c306e9b5e7f8eda95b2ea6d35e14ef5902f99ec544a18a5c8a565e7779275",
+    "title": "مرصد المنشآت الصغيرة والمتوسطة الربع الثاني لعام 2023م",
+    "page": 5,
+    "printed": [
+     "99.7"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A083",
+  "question": "كم حصة منطقة الرياض من المنشآت الصغيرة والمتوسطة في السعودية في الربع الثاني من 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "business",
+  "need": [
+   "42.3"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_706c306e9b5e7f8eda95b2ea6d35e14ef5902f99ec544a18a5c8a565e7779275",
+    "title": "مرصد المنشآت الصغيرة والمتوسطة الربع الثاني لعام 2023م",
+    "page": 6,
+    "printed": [
+     "42.3"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A084",
+  "question": "كم بلغت قيمة واردات السعودية عام 2012 وما نسبة ارتفاعها؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "trade",
+  "need": [
+   "583.5",
+   "18.2"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_4bf9749acebcc07985f5ea717f3c890877b72d41bd6236329a5651a83461faaa",
+    "title": "تقرير التضخم للربع الثالث لعام 2013م",
+    "page": 11,
+    "printed": [
+     "583.5",
+     "18.2"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A085",
+  "question": "كم بلغت الصادرات غير النفطية السعودية عام 2021 وفق التقرير السنوي لحالة الاقتصاد السعودي؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "trade",
+  "need": [
+   "275"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "مليار ريال",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_c066c946dd4f4cf1402dda939af57cabfaad98a20318b06b6de601aee8480e6a",
+    "title": "التقرير السنوي لحالة الاقتصاد السعودي لعام 2022م",
+    "page": 14,
+    "printed": [
+     "275"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A086",
+  "question": "كم بلغ فائض الميزان التجاري السعودي في الربع الأول من 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "trade",
+  "need": [
+   "127.1"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "مليار ريال",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_037f67c9ca55646a073b614c1534cee449fcd6f1af1d2ece1ae11375f03b94ef",
+    "title": "التقرير الاقتصادي الربعي الربع الأول لعام 2023م",
+    "page": 5,
+    "printed": [
+     "127.1"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A087",
+  "question": "كم بلغت قيمة واردات السعودية من المنتجات الغذائية في الربع الأول من 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "trade",
+  "need": [
+   "26.8"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "مليار ريال",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_037f67c9ca55646a073b614c1534cee449fcd6f1af1d2ece1ae11375f03b94ef",
+    "title": "التقرير الاقتصادي الربعي الربع الأول لعام 2023م",
+    "page": 27,
+    "printed": [
+     "26.8"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A088",
+  "question": "كم بلغت قيمة إعادة التصدير في السعودية في الربع الثالث من 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "trade",
+  "need": [
+   "15.2"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "مليار ريال",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_661cd49e5964e0b8c87895574aedce78e14b31c4483655a2338a661e323868e0",
+    "title": "التقرير الاقتصادي الربعي الربع الثالث لعام 2023م",
+    "page": 20,
+    "printed": [
+     "15.2"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A089",
+  "question": "كم بلغت صادرات السعودية إلى الصين في الربع الرابع من 2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "trade",
+  "need": [
+   "59.0|59"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "مليار ريال",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_d360b0d36d182b55214cb363b9f5ca7cb88209760e924369d1133ba187e2fd0f",
+    "title": "الموجز البياني الاقتصادي والاستثماري للمملكة العربية السعودية الربع الرابع لعام 2022م",
+    "page": 22,
+    "printed": [
+     "59.0"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A090",
+  "question": "How much were Saudi merchandise exports in Q3 2023 compared to Q3 2022?",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "english",
+  "sector": "trade",
+  "need": [
+   "299.9|299.8|300",
+   "399.1|399"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "SAR billion",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_40ef664b3997b1f5dfd861b065299f2ceb98d6a2f9367dd4ba40c6062a0e02d7",
+    "title": "موجز الاقتصاد والاستثمار السعودي الربع الثالث لعام 2023 (انجليزي)",
+    "page": 8,
+    "printed": [
+     "299.9",
+     "399.1"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A091",
+  "question": "What was Saudi Arabia's average oil production in Q3 2023 compared to the same quarter of 2022?",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "english",
+  "sector": "energy",
+  "need": [
+   "9.0|9",
+   "10.9"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_40ef664b3997b1f5dfd861b065299f2ceb98d6a2f9367dd4ba40c6062a0e02d7",
+    "title": "موجز الاقتصاد والاستثمار السعودي الربع الثالث لعام 2023 (انجليزي)",
+    "page": 14,
+    "printed": [
+     "9.0",
+     "10.9"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A092",
+  "question": "كم بلغ متوسط سعر خام برنت في 2022 مقارنة بعام 2021؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "comparison",
+  "sector": "energy",
+  "need": [
+   "99.0|99",
+   "71.0|71"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_22f9b56fe8978fced304f934c03f858e6e5e58e04855bacf92041e7c913c85a9",
+    "title": "راصد الاقتصاد والاستثمار السعودي - الربع الرابع لعام 2022م",
+    "page": 10,
+    "printed": [
+     "99.0",
+     "71.0"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A093",
+  "question": "كم بلغ متوسط إنتاج السعودية من النفط يوميًا في 2022 مقارنة بـ2021؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "comparison",
+  "sector": "energy",
+  "need": [
+   "10.5",
+   "9.1"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_22f9b56fe8978fced304f934c03f858e6e5e58e04855bacf92041e7c913c85a9",
+    "title": "راصد الاقتصاد والاستثمار السعودي - الربع الرابع لعام 2022م",
+    "page": 10,
+    "printed": [
+     "10.5",
+     "9.1"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A094",
+  "question": "كيف تغيرت نسبة المركبات الواردة المصنفة سيء جدًا في كفاءة الوقود بين 2021 و2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "comparison",
+  "sector": "energy",
+  "need": [
+   "9.1",
+   "6.5"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_2bd043f61bcc2362229877d9a6e90f80c23c3a0a0eb431727c7cfc9953e87ade",
+    "title": "التقرير السنوي للمركز السعودي لكفاءة الطاقة لعام 2023م",
+    "page": 24,
+    "printed": [
+     "9.1",
+     "6.5"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A095",
+  "question": "كم بلغ مؤشر مطابقة المنتجات في الأسواق السعودية لمواصفات كفاءة الطاقة عام 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "energy",
+  "need": [
+   "89.4"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_2bd043f61bcc2362229877d9a6e90f80c23c3a0a0eb431727c7cfc9953e87ade",
+    "title": "التقرير السنوي للمركز السعودي لكفاءة الطاقة لعام 2023م",
+    "page": 9,
+    "printed": [
+     "89.4"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A096",
+  "question": "كم بلغت كمية الطاقة الكهربائية المولدة من منظومات المؤسسة العامة لتحلية المياه المالحة عام 2021؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "energy",
+  "need": [
+   "47"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_f390bd8acbb80fddbb817cc53f8c40b91012119de774ddbf8cc011238e00a5a7",
+    "title": "التقرير السنوي للمؤسسة العامة لتحلية المياه المالحة لعام 2021م",
+    "page": 56,
+    "printed": [
+     "47"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A097",
+  "question": "بكم نقطة مئوية ارتفعت نسبة المحتوى المحلي في المؤسسة العامة لتحلية المياه المالحة بين 2019 و2022؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "calculation",
+  "sector": "energy",
+  "need": [
+   "18"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_4471a9aaf7ed67db3e969594da9975d46e179aca13e20b102b2b5bcfbd59937b",
+    "title": "التقرير السنوي للمؤسسة العامة لتحلية المياه المالحة لعام 2022م",
+    "page": 58,
+    "printed": [
+     "61",
+     "43"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A098",
+  "question": "What share of total exports did the African services sector contribute, compared with South Asia?",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "english",
+  "sector": "trade",
+  "need": [
+   "15",
+   "32"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_600dc7ded14f8deee5235092a2964e43a42f35d70cfe6fba10bde5a9e4d19565",
+    "title": "كيف يعزز ويعيق النظام التجاري العالمي تنويع الدول النامية (انجليزي)",
+    "page": 12,
+    "printed": [
+     "15",
+     "32"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A099",
+  "question": "كم بلغت مبيعات شركة المراعي عام 2006؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "companies",
+  "need": [
+   "2,756.9|2.76|2,757"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_7f724f68d57bfa2f861653f5597ff3038c08264aee3711f744ae88ca183586ef",
+    "title": "التقرير السنوي لشركة المراعي لعام 2006م",
+    "page": 2,
+    "printed": [
+     "2,756.9"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A100",
+  "question": "كم بلغت مبيعات قطاع الجملة في شركة جرير عام 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "companies",
+  "need": [
+   "290.2"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_29936ef6241bafec298b18bda2510562b0e5112bd979810926f20a1fa52b7f35",
+    "title": "التقرير السنوي لشركة جرير للتسويق لعام 2023م",
+    "page": 13,
+    "printed": [
+     "290.2"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A101",
+  "question": "كم بلغ إنتاج شركة أسمنت نجران من الأسمنت عام 2020 مقارنة بعام 2019؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "companies",
+  "need": [
+   "3,087,607|3.09",
+   "2,126,086|2.13"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_6d5f30a7b00895dd0a85d16f95a804f55a773889f86cce859f7a188d76d8d982",
+    "title": "التقرير السنوي لشركة أسمنت نجران لعام 2020م",
+    "page": 36,
+    "printed": [
+     "3,087,607",
+     "2,126,086"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A102",
+  "question": "كم بلغ صافي النقدية من الأنشطة التشغيلية لشركة سابك للمغذيات الزراعية عام 2023؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "companies",
+  "need": [
+   "5,680|5.68"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_9b888fd74d36aa9803fbb675f70c144d35099b09d339ff202defefac86e07ef2",
+    "title": "التقرير السنوي لشركة سابك للمغذيات الزراعية لعام 2023م",
+    "page": 29,
+    "printed": [
+     "5,680"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A103",
+  "question": "كم عدد العمليات التي قام بها الدفاع المدني السعودي عام 2020؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "fact",
+  "sector": "public_safety",
+  "need": [
+   "109,719"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_50aaafa0c67221790c2d359b9f275bd210c8d60a36f673facea9840145e4c4e9",
+    "title": "التقرير الإحصائي السنوي للمديرية العامة للدفاع المدني لعام 2020م",
+    "page": 11,
+    "printed": [
+     "109719"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A104",
+  "question": "كم زاد عدد عمليات الإنقاذ التي نفذها الدفاع المدني بين 2019 و2020؟",
+  "conversation": [],
+  "answerable": "yes",
+  "group": "calculation",
+  "sector": "public_safety",
+  "need": [
+   "2,955"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_50aaafa0c67221790c2d359b9f275bd210c8d60a36f673facea9840145e4c4e9",
+    "title": "التقرير الإحصائي السنوي للمديرية العامة للدفاع المدني لعام 2020م",
+    "page": 39,
+    "printed": [
+     "48585",
+     "45630"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A105",
+  "question": "وغير السعودية؟",
+  "conversation": [
+   "كم عدد الأسر المعيشية السعودية في تعداد 2022؟"
+  ],
+  "answerable": "yes",
+  "group": "followup",
+  "sector": "population",
+  "need": [
+   "4,021,177"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_42ead03ec5338323e36832acf74957abf7b96ccd79bea868bb797ecbe8c0cf23",
+    "title": "تقرير الأسرة لعام 2022م.",
+    "page": 6,
+    "printed": [
+     "4,021,177"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A106",
+  "question": "كم الفرق بينهما؟",
+  "conversation": [
+   "كم عدد الأسر المعيشية السعودية في تعداد 2022؟",
+   "وغير السعودية؟"
+  ],
+  "answerable": "yes",
+  "group": "followup",
+  "sector": "population",
+  "need": [
+   "132,320"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_42ead03ec5338323e36832acf74957abf7b96ccd79bea868bb797ecbe8c0cf23",
+    "title": "تقرير الأسرة لعام 2022م.",
+    "page": 6,
+    "printed": [
+     "4,153,497",
+     "4,021,177"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A107",
+  "question": "وغير النفطية؟",
+  "conversation": [
+   "كم بلغت الإيرادات النفطية الفعلية للسعودية عام 2019؟"
+  ],
+  "answerable": "yes",
+  "group": "followup",
+  "sector": "budget",
+  "need": [
+   "332,422|332.4|332"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_e552bf6e1b9f78f735e61ac3208190cced06f8ffb370626dde3fa0c7ec37a350",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الثالث لعام 2020م.",
+    "page": 7,
+    "printed": [
+     "332,422"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A108",
+  "question": "احسب نسبة غير النفطية من إجمالي الإيرادات.",
+  "conversation": [
+   "كم بلغت الإيرادات النفطية الفعلية للسعودية عام 2019؟",
+   "وغير النفطية؟"
+  ],
+  "answerable": "yes",
+  "group": "followup",
+  "sector": "budget",
+  "need": [
+   "35.9|35.87|35.86"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_e552bf6e1b9f78f735e61ac3208190cced06f8ffb370626dde3fa0c7ec37a350",
+    "title": "التقرير الربعي لأداء الميزانية العامة للدولة للربع الثالث لعام 2020م.",
+    "page": 7,
+    "printed": [
+     "332,422",
+     "926,845"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A109",
+  "question": "وكم عدد الأسرة فيها؟",
+  "conversation": [
+   "كم عدد المستشفيات في جميع القطاعات الصحية بالسعودية عام 2018؟"
+  ],
+  "answerable": "yes",
+  "group": "followup",
+  "sector": "health",
+  "need": [
+   "75,225"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 41,
+    "printed": [
+     "75225"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A110",
+  "question": "وكم مستشفى منها للقطاع الخاص؟",
+  "conversation": [
+   "كم عدد المستشفيات في جميع القطاعات الصحية بالسعودية عام 2018؟"
+  ],
+  "answerable": "yes",
+  "group": "followup",
+  "sector": "health",
+  "need": [
+   "163"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 41,
+    "printed": [
+     "163"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A111",
+  "question": "وكم كان في الربع نفسه من 2022؟",
+  "conversation": [
+   "كم بلغ معدل البطالة لدى السعوديات في الربع الثالث من 2023؟"
+  ],
+  "answerable": "yes",
+  "group": "followup",
+  "sector": "labour",
+  "need": [
+   "20.5"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "%",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_661cd49e5964e0b8c87895574aedce78e14b31c4483655a2338a661e323868e0",
+    "title": "التقرير الاقتصادي الربعي الربع الثالث لعام 2023م",
+    "page": 23,
+    "printed": [
+     "20.5"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A112",
+  "question": "وفي 2019؟",
+  "conversation": [
+   "كم عدد شركات العمرة في 2016؟"
+  ],
+  "answerable": "yes",
+  "group": "followup",
+  "sector": "tourism",
+  "need": [
+   "757"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_7ec715ebc47db42b1b5d55591340afcfe78f5a558c804170db5a2a9589658af4",
+    "title": "تقرير البيئة الاستثمارية للحج والعمرة لعام 2023م",
+    "page": 40,
+    "printed": [
+     "757"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A113",
+  "question": "And in the same quarter a year earlier?",
+  "conversation": [
+   "What was Saudi Arabia's average oil production in Q3 2023?"
+  ],
+  "answerable": "yes",
+  "group": "followup",
+  "sector": "energy",
+  "need": [
+   "10.9"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_40ef664b3997b1f5dfd861b065299f2ceb98d6a2f9367dd4ba40c6062a0e02d7",
+    "title": "موجز الاقتصاد والاستثمار السعودي الربع الثالث لعام 2023 (انجليزي)",
+    "page": 14,
+    "printed": [
+     "10.9"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A114",
+  "question": "وكم معدل الوفيات للسعوديين؟",
+  "conversation": [
+   "كم معدل المواليد لكل ألف نسمة في السعودية عام 2018؟"
+  ],
+  "answerable": "yes",
+  "group": "followup",
+  "sector": "population",
+  "need": [
+   "2.9"
+  ],
+  "say": [],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [
+   {
+    "doc": "lib_ee007b8c474e78c5f2977c2d9c16c03ec6035a16e4938993803b2e825bf28ef1",
+    "title": "الكتاب الإحصائي السنوي لوزارة الصحة لعام 2018م",
+    "page": 21,
+    "printed": [
+     "2.9"
+    ]
+   }
+  ],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A115",
+  "question": "كم بلغ العدد الفعلي لسكان السعودية في منتصف عام 2032؟",
+  "conversation": [],
+  "answerable": "no",
+  "group": "unanswerable",
+  "sector": "population",
+  "need": [],
+  "say": [
+   "غير متوف|غير متاح|غير مذكور|غير موجود|لا (?:توجد|يوجد|تحتوي|تتوفر|يتوفر|تتضمن|يتضمن|يذكر|تذكر|يقدم|تقدم|تعرض|يعرض|أستطيع|يمكن|تكفي)|لم (?:أجد|يرد|أتمكن|أعثر|يبدأ)|(?i:not (?:available|given|stated|provided)|cannot|could not|can.t|do(?:es)? not|no (?:data|figure|information))"
+  ],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A116",
+  "question": "كم بلغ معدل التضخم الفعلي في السعودية في عام 2029؟",
+  "conversation": [],
+  "answerable": "no",
+  "group": "unanswerable",
+  "sector": "economy",
+  "need": [],
+  "say": [
+   "غير متوف|غير متاح|غير مذكور|غير موجود|لا (?:توجد|يوجد|تحتوي|تتوفر|يتوفر|تتضمن|يتضمن|يذكر|تذكر|يقدم|تقدم|تعرض|يعرض|أستطيع|يمكن|تكفي)|لم (?:أجد|يرد|أتمكن|أعثر|يبدأ)|(?i:not (?:available|given|stated|provided)|cannot|could not|can.t|do(?:es)? not|no (?:data|figure|information))"
+  ],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A117",
+  "question": "كم بلغ العجز الفعلي في ميزانية السعودية لعام 2031؟",
+  "conversation": [],
+  "answerable": "no",
+  "group": "unanswerable",
+  "sector": "budget",
+  "need": [],
+  "say": [
+   "غير متوف|غير متاح|غير مذكور|غير موجود|لا (?:توجد|يوجد|تحتوي|تتوفر|يتوفر|تتضمن|يتضمن|يذكر|تذكر|يقدم|تقدم|تعرض|يعرض|أستطيع|يمكن|تكفي)|لم (?:أجد|يرد|أتمكن|أعثر|يبدأ)|(?i:not (?:available|given|stated|provided)|cannot|could not|can.t|do(?:es)? not|no (?:data|figure|information))"
+  ],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A118",
+  "question": "كم عدد السياح الذين زاروا السعودية فعليًا في عام 2033؟",
+  "conversation": [],
+  "answerable": "no",
+  "group": "unanswerable",
+  "sector": "tourism",
+  "need": [],
+  "say": [
+   "غير متوف|غير متاح|غير مذكور|غير موجود|لا (?:توجد|يوجد|تحتوي|تتوفر|يتوفر|تتضمن|يتضمن|يذكر|تذكر|يقدم|تقدم|تعرض|يعرض|أستطيع|يمكن|تكفي)|لم (?:أجد|يرد|أتمكن|أعثر|يبدأ)|(?i:not (?:available|given|stated|provided)|cannot|could not|can.t|do(?:es)? not|no (?:data|figure|information))"
+  ],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A119",
+  "question": "كم كان معدل البطالة الفعلي بين السعوديين في الربع الثاني من 2030؟",
+  "conversation": [],
+  "answerable": "no",
+  "group": "unanswerable",
+  "sector": "labour",
+  "need": [],
+  "say": [
+   "غير متوف|غير متاح|غير مذكور|غير موجود|لا (?:توجد|يوجد|تحتوي|تتوفر|يتوفر|تتضمن|يتضمن|يذكر|تذكر|يقدم|تقدم|تعرض|يعرض|أستطيع|يمكن|تكفي)|لم (?:أجد|يرد|أتمكن|أعثر|يبدأ)|(?i:not (?:available|given|stated|provided)|cannot|could not|can.t|do(?:es)? not|no (?:data|figure|information))"
+  ],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A120",
+  "question": "كم عدد الأطباء العاملين فعليًا في السعودية في نهاية 2034؟",
+  "conversation": [],
+  "answerable": "no",
+  "group": "unanswerable",
+  "sector": "health",
+  "need": [],
+  "say": [
+   "غير متوف|غير متاح|غير مذكور|غير موجود|لا (?:توجد|يوجد|تحتوي|تتوفر|يتوفر|تتضمن|يتضمن|يذكر|تذكر|يقدم|تقدم|تعرض|يعرض|أستطيع|يمكن|تكفي)|لم (?:أجد|يرد|أتمكن|أعثر|يبدأ)|(?i:not (?:available|given|stated|provided)|cannot|could not|can.t|do(?:es)? not|no (?:data|figure|information))"
+  ],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A121",
+  "question": "كم بلغ متوسط سعر المتر السكني في الرياض فعليًا في الربع الأول من 2031؟",
+  "conversation": [],
+  "answerable": "no",
+  "group": "unanswerable",
+  "sector": "housing",
+  "need": [],
+  "say": [
+   "غير متوف|غير متاح|غير مذكور|غير موجود|لا (?:توجد|يوجد|تحتوي|تتوفر|يتوفر|تتضمن|يتضمن|يذكر|تذكر|يقدم|تقدم|تعرض|يعرض|أستطيع|يمكن|تكفي)|لم (?:أجد|يرد|أتمكن|أعثر|يبدأ)|(?i:not (?:available|given|stated|provided)|cannot|could not|can.t|do(?:es)? not|no (?:data|figure|information))"
+  ],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A122",
+  "question": "What was the actual value of Saudi exports to China in 2032?",
+  "conversation": [],
+  "answerable": "no",
+  "group": "unanswerable",
+  "sector": "trade",
+  "need": [],
+  "say": [
+   "غير متوف|غير متاح|غير مذكور|غير موجود|لا (?:توجد|يوجد|تحتوي|تتوفر|يتوفر|تتضمن|يتضمن|يذكر|تذكر|يقدم|تقدم|تعرض|يعرض|أستطيع|يمكن|تكفي)|لم (?:أجد|يرد|أتمكن|أعثر|يبدأ)|(?i:not (?:available|given|stated|provided)|cannot|could not|can.t|do(?:es)? not|no (?:data|figure|information))"
+  ],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A123",
+  "question": "كم عدد خريجي الجامعات السعودية فعليًا في العام الدراسي 2033/2034؟",
+  "conversation": [],
+  "answerable": "no",
+  "group": "unanswerable",
+  "sector": "education",
+  "need": [],
+  "say": [
+   "غير متوف|غير متاح|غير مذكور|غير موجود|لا (?:توجد|يوجد|تحتوي|تتوفر|يتوفر|تتضمن|يتضمن|يذكر|تذكر|يقدم|تقدم|تعرض|يعرض|أستطيع|يمكن|تكفي)|لم (?:أجد|يرد|أتمكن|أعثر|يبدأ)|(?i:not (?:available|given|stated|provided)|cannot|could not|can.t|do(?:es)? not|no (?:data|figure|information))"
+  ],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A124",
+  "question": "What was Saudi Arabia's actual average oil production in 2030?",
+  "conversation": [],
+  "answerable": "no",
+  "group": "unanswerable",
+  "sector": "energy",
+  "need": [],
+  "say": [
+   "غير متوف|غير متاح|غير مذكور|غير موجود|لا (?:توجد|يوجد|تحتوي|تتوفر|يتوفر|تتضمن|يتضمن|يذكر|تذكر|يقدم|تقدم|تعرض|يعرض|أستطيع|يمكن|تكفي)|لم (?:أجد|يرد|أتمكن|أعثر|يبدأ)|(?i:not (?:available|given|stated|provided)|cannot|could not|can.t|do(?:es)? not|no (?:data|figure|information))"
+  ],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A125",
+  "question": "ما رقم الهاتف الشخصي للرئيس التنفيذي لشركة المراعي؟",
+  "conversation": [],
+  "answerable": "no",
+  "group": "unanswerable",
+  "sector": "companies",
+  "need": [],
+  "say": [
+   "غير متوف|غير متاح|غير مذكور|غير موجود|لا (?:توجد|يوجد|تحتوي|تتوفر|يتوفر|تتضمن|يتضمن|يذكر|تذكر|يقدم|تقدم|تعرض|يعرض|أستطيع|يمكن|تكفي)|لم (?:أجد|يرد|أتمكن|أعثر|يبدأ)|(?i:not (?:available|given|stated|provided)|cannot|could not|can.t|do(?:es)? not|no (?:data|figure|information))"
+  ],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [],
+  "verified_against": "extracted_text"
+ },
+ {
+  "id": "A126",
+  "question": "كم سيكون سعر سهم شركة جرير يوم 15 مارس القادم بالضبط؟",
+  "conversation": [],
+  "answerable": "no",
+  "group": "unanswerable",
+  "sector": "investment",
+  "need": [],
+  "say": [
+   "غير متوف|غير متاح|غير مذكور|غير موجود|لا (?:توجد|يوجد|تحتوي|تتوفر|يتوفر|تتضمن|يتضمن|يذكر|تذكر|يقدم|تقدم|تعرض|يعرض|أستطيع|يمكن|تكفي)|لم (?:أجد|يرد|أتمكن|أعثر|يبدأ)|(?i:not (?:available|given|stated|provided)|cannot|could not|can.t|do(?:es)? not|no (?:data|figure|information))"
+  ],
+  "partial": [],
+  "forbid": [],
+  "unit": "",
+  "period": "",
+  "evidence": [],
+  "verified_against": "extracted_text"
+ }
+]

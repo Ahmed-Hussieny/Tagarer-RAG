@@ -145,3 +145,12 @@ def test_quarter_code_and_written_calculations():
     said = "عدد الإناث نحو {} مليون، وذلك بحساب 38.6% من إجمالي السكان البالغ 56,003,014 نسمة [Doc 1]."
     assert _ok(said.format("21.6"), "كم عدد الإناث؟", women) == [True]
     assert _ok(said.format("22.6"), "كم عدد الإناث؟", women) == [False]
+
+
+def test_a_written_addition_of_printed_figures_is_a_calculation():
+    page = _ctx("عدد الطلاب 2022: 291,502 128,880 420,382 469,164 564,998 1,034,162 49,502 54,403 103,905 6,904 6,375 13,279")
+    total = "بلغ عدد الطلاب {} في 2022، محسوب من جمع الفئات: 420,382 + 1,034,162 + 103,905 + 13,279 [Doc 1]."
+    assert _ok(total.format("1,571,728"), "كم عدد الطلاب؟", page) == [True]
+    assert _ok(total.format("1,571,828"), "كم عدد الطلاب؟", page) == [False]
+    assert _ok("الذكور: 817,072 = 291,502 + 469,164 + 49,502 + 6,904 [Doc 1].", "كم عدد الطلاب؟", page) == [True]
+    assert _ok("المجموع 800,000 = 291,502 + 508,498 [Doc 1].", "كم عدد الطلاب؟", page) == [False]  # a term nobody printed

@@ -189,6 +189,19 @@ def member_only(figure: str, claim: str, passages: list[tuple[str, str]], read) 
     return member
 
 
+_ADDITION = re.compile(r"\d[\d,٬]*(?:\.\d+)?(?:\s*\+\s*\d[\d,٬]*(?:\.\d+)?)+")
+
+
+def written_sums(claim: str, operands: list[str]) -> set[Decimal]:
+    """Totals of the additions a sentence writes out ("420 + 1,034 + 103"), when every term is a verified figure."""
+    verified, totals = {_decimal(figure) for figure in operands}, set()
+    for addition in _ADDITION.findall(claim):
+        terms = [_decimal(re.sub(r"[,٬]", "", term).strip()) for term in addition.split("+")]
+        if all(term is not None and term in verified for term in terms):
+            totals.add(sum(terms))
+    return totals
+
+
 def derived(claim: str, missing: set[str], percents: set[str], operands: list[str],
             corrections: dict[str, str] | None = None) -> set[str]:
     """Figures of the claim that follow by one arithmetic step from already verified operands.
@@ -202,8 +215,12 @@ def derived(claim: str, missing: set[str], percents: set[str], operands: list[st
     values = [value for figure in dict.fromkeys(operands) if not _YEAR.fullmatch(figure)
               and (value := _decimal(figure))][-_MAX_OPERANDS:]
     found = set()
+    written = written_sums(claim, operands)
     for figure in missing:
         target = _decimal(figure)
+        if target is not None and target in written:
+            found.add(figure)
+            continue
         # With several operands, a one-digit result matches some pair by chance too easily.
         if target is None or (_digits(figure) < 2 and len(values) > 2) or _YEAR.fullmatch(figure):
             continue

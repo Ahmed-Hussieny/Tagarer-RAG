@@ -100,3 +100,29 @@ def test_evidence_is_looked_for_where_the_answer_came_from():
     assert live.reached(case, [passage], [], 1) and not live.reached(case, [], sources, 1)
     assert live.reached(case, [], sources, 0) and not live.reached(case, [passage], [], 0)
     assert live.reached(CASES["population_2035"], [], [], 1) is None
+
+
+def test_base_year_and_side_remark_do_not_make_a_right_answer_incomplete():
+    assert verdict("Q133", "الهدف خفض كثافة الطاقة 25% بحلول 2035، مقارنة بالمستويات المسجلة في عام 2010م [1].") == ("correct", [])
+    assert verdict("Q053", "بلغ العدد 59,174 ألف سائح في 2017، وتراجع بنسبة 0.9% عن عام 2016م [1].") == ("correct", [])
+    full = "بلغ عدد المستشفيات الحكومية 349 مستشفى والخاصة 150 مستشفى في 2023 [1]."
+    assert verdict("hospitals", full + " إذا كنت تقصد كتابًا سعوديًا تحديدًا فالمتاح لا يعرض رقمًا أحدث [1].")[0] == "correct"
+    assert verdict("hospitals", full + " لا يتوفر توزيعها حسب المناطق [1].")[0] == "partial"
+    assert verdict("women_participation", "ارتفعت من 17.7% في 2016 إلى 23.2% في 2019 [1].")[0] == "partial"
+
+
+def test_acceptance_questions_are_frozen_new_and_answerable_by_an_ideal_answer():
+    folder = HERE.parent / "acceptance"
+    text = (folder / "cases.json").read_bytes()
+    assert __import__("hashlib").sha256(text).hexdigest() == (folder / "FROZEN").read_text().strip()
+    cases = json.loads(text)
+    assert len(cases) >= 100 and len({case["id"] for case in cases}) == len(cases)
+    asked = {case["question"] for case in CASES.values()}
+    for case in cases:
+        assert case["conversation"] or case["question"] not in asked
+        if case["answerable"] == "no":
+            assert grading.grade(case, "لا تتوفر بيانات عن ذلك.", [])[0] == "abstained_ok"
+            continue
+        unit = "%" if case["unit"] == "%" else ""
+        ideal = "\n".join(f"القيمة هي {fact.split('|')[0]}{unit} [1]." for fact in case["need"])
+        assert grading.grade(case, ideal, ONE) == ("correct", []), case["id"]

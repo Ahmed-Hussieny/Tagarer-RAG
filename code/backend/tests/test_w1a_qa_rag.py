@@ -26,6 +26,7 @@ def qa_api(monkeypatch):
     from httpx import ASGITransport, AsyncClient
 
     monkeypatch.setattr(limiter, "enabled", False)
+    monkeypatch.setattr("app.api.qa.precheck_query_credits", AsyncMock(return_value=None))
     app.dependency_overrides[get_current_user] = lambda: _TrustedUser()
     app.dependency_overrides[get_db] = lambda: AsyncMock()
     yield AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
@@ -215,3 +216,27 @@ def test_sanitizer_blocks_injection(text):
 )
 def test_sanitizer_allows_benign_text(text):
     assert sanitize_prompt_input(text) == text
+
+
+async def test_qa_without_credit_never_reaches_a_paid_call(qa_api, monkeypatch):
+    monkeypatch.setattr("app.api.qa.precheck_query_credits", AsyncMock(return_value="Insufficient credits"))
+    rag, embed = AsyncMock(), MagicMock()
+    with patch("app.api.qa.rag_query", new=rag), patch("app.api.qa.generate_embedding", new=embed):
+        answer = await qa_api.post("/api/v1/qa/ask", json={"query": "سؤال"})
+    assert answer.status_code == 402 and not rag.called and not embed.called
+
+
+async def test_qa_cached_answer_is_dropped_when_a_source_is_gone(qa_api):
+    result = dict(answer="جديد", sources=[], all_contexts=[], model="m", language="ar", usage={})
+    rag = AsyncMock(return_value=result)
+    patches, _, _ = _qa_patches(rag)
+    old = dict(result, answer="قديم", sources=[{"document_id": "deleted"}])
+    for item in patches:
+        item.start()
+    try:
+        with patch("app.api.qa.get_cached", return_value=old), patch("app.api.qa.visible_sources", new=AsyncMock(return_value=[])):
+            assert (await qa_api.post("/api/v1/qa/ask", json={"query": "سؤال"})).json()["answer"] == "جديد"
+        with patch("app.api.qa.get_cached", return_value=dict(old)), patch("app.api.qa.visible_sources", new=AsyncMock(return_value=old["sources"])):
+            assert (await qa_api.post("/api/v1/qa/ask", json={"query": "سؤال"})).json()["answer"] == "قديم"
+    finally:
+        patch.stopall()

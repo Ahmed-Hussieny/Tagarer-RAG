@@ -19,7 +19,7 @@ MINOR = {"conflict_unreported", "citation_mismatch"}
 _PART = re.compile(r"(?:ال)?ربع (?:ال[أا]ول|الثاني|الثالث|الرابع|\d)|(?:ال)?نصف ال(?:[أا]ول|ثاني)|\bQ[1-4]\b|\bH[12]\b|first quarter|second quarter|third quarter|fourth quarter"
                    r"|شهر |يناير|فبراير|مارس|[أا]بريل|مايو|يونيو|يوليو|[أا]غسطس|سبتمبر|[أا]كتوبر|نوفمبر|ديسمبر", re.IGNORECASE)
 _YEAR = re.compile(r"(?<![\d.,])(?:19|20)\d\d(?![\d]|[.,]\d)")
-_AGAINST = re.compile(r"مقارنة|مقابل|compared|versus|against")
+_AGAINST = re.compile(r"مقارنة|عن (?:ال)?عام|مقابل|compared|versus|against")
 _PERCENT = re.compile(r"\s*(?:%|٪|في المئة|في المائة|بالمئة|بالمائة|نقط|percent|per cent)", re.IGNORECASE)
 _MISSING = re.compile(
     r"(?:غير|ليست?|ليس) (?:متوف|متاح|مذكور|واضح|موجود|ظاهر)|(?:^|[\s،(])(?:و|ف)?(?:لا|لم) (?:توجد|يوجد|تتوف|يتوف|تتواف|تتضم|يتضم|تذكر|يذكر|تورد|يورد|ترد|يرد|تقدم|يقدم|تعرض|يعرض"
@@ -66,7 +66,7 @@ def _states(case, fact, text, sources):
             said = set(_YEAR.findall(_AGAINST.split(bare)[0] if _AGAINST.search(bare, match.end()) else bare))
             if strict and _PART.search(bare) and not _PART.search(question) and not _PART.search(case.get("period", "")):
                 reasons.add("partial_period")
-            elif strict and len(years) == 1 and said and not said & years:
+            elif strict and len(years) == 1 and not _YEAR.fullmatch(match[0]) and said and not said & years:
                 reasons.add("other_period")
             elif case.get("unit") == "%" and float(match[0]) < 1000 and not _PERCENT.match(bare, match.end()):
                 reasons.add("unit_missing")
@@ -120,7 +120,7 @@ def grade(case, answer, sources=None):
     if all(facts) and all(said) and not tags:
         if case["answerable"] == "partial":
             return "partial", ["library_gap"]  # the best answer this library allows, and still not a complete one
-        if not case.get("may_note_gap") and any(_MISSING.search(part) and not re.search("أخرى|another|other", part) for part in re.split(r"(?<=[.؟!])\s", text)):
+        if not case.get("may_note_gap") and any(_MISSING.search(part) and not re.search("أخرى|another|other|^\\s*(?:إذا كنت تقصد|if you mean)", part, re.IGNORECASE) for part in re.split(r"(?<=[.؟!])\s", text)):
             return "partial", ["says_incomplete"]
         return "correct", tags
     if any(has(fact, body) for fact in [*case["need"], *case["partial"]]) or (said and any(said) and not case["need"]):

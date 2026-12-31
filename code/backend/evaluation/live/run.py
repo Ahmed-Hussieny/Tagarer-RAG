@@ -93,21 +93,16 @@ class Meter:
         return {"choices": [{"message": {"content": "لم أجد [Doc 1]."}}], "usage": {"prompt_tokens": tokens}}
 
 
-def _plain(text):
-    text = text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,"))
-    return re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)
-
-
-def has(value, text):
-    value = _plain(value)
-    return bool(re.search(r"(?<![\d.])" + re.escape(value) + (r"(?!\d|\.\d)" if value[-1:].isdigit() else ""), _plain(text)))
-
-
 def questions(sets):
     folder = HERE.parent
     rows = []
     if "regression" in sets:
         rows += [dict(case, set="regression") for case in json.loads((folder / "regression/cases.json").read_text("utf8"))]
+    if "acceptance" in sets:
+        text = (folder / "acceptance/cases.json").read_bytes()
+        if hashlib.sha256(text).hexdigest() != (folder / "acceptance/FROZEN").read_text().strip():
+            raise SystemExit("The acceptance questions changed after they were frozen")
+        rows += [dict(case, set="acceptance") for case in json.loads(text)]
     if "heldout" in sets:
         sources = {case["id"]: case for case in json.loads((folder / "retrieval_bench.json").read_text("utf8"))}
         held = [dict(case, set="heldout", printed=sources[case["id"]]["need"])
@@ -124,6 +119,8 @@ def reached(case, contexts, sources, calls):
     """
     if not case["need"]:
         return None
+    from grade import has  # the grader's own reading: alternatives, "593,4", 153.61 for 153.6
+
     text = "\n".join([c.text for c in contexts] if calls else [str(source.get("snippet") or "") for source in sources])
     return all(has(value, text) for value in case["need"])
 
@@ -135,7 +132,7 @@ def summary(rows):
     failed = {(row["model"], row["set"], row["case"]) for row in rows if row.get("type") == "error"} - done
     lines = [f"no answer because of an error: {model} | {name} | {case}" for model, name, case in sorted(failed)]
     for model in sorted({row["model"] for row in answers}):
-        for name in ("regression", "heldout"):
+        for name in ("regression", "heldout", "acceptance"):
             chosen = [row for row in answers if row["model"] == model and row["set"] == name]
             if not chosen:
                 continue
@@ -281,7 +278,7 @@ def arguments(values=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--models", nargs="+", default=["gpt-5.4-mini"], choices=["gpt-5.4-mini", "gpt-4o-mini"])
-    parser.add_argument("--sets", nargs="+", default=["regression", "heldout"], choices=["regression", "heldout"])
+    parser.add_argument("--sets", nargs="+", default=["regression", "heldout"], choices=["regression", "heldout", "acceptance"])
     parser.add_argument("--cases", nargs="+", default=[], help="ask only these, again even if already answered")
     parser.add_argument("--budget", type=float, default=LIMIT)
     options = parser.parse_args(values)

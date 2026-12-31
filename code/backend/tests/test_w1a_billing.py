@@ -339,6 +339,7 @@ async def test_only_a_completed_summary_is_charged(api, files, free, route, modu
         patch("app.api.chat.precheck_query_credits", new=AsyncMock(return_value=None)),
         patch("app.api.chat.get_history", return_value=[]),
         patch("app.api.chat.append_message"),
+        patch("app.api.qa.precheck_query_credits", new=AsyncMock(return_value=None)),
         patch("app.api.qa.generate_embedding", return_value=[0.1]),
         patch("app.api.qa.get_cached", return_value=None),
         patch("app.api.qa.set_cached"),

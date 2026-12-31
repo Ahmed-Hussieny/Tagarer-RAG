@@ -49,7 +49,12 @@ async def _visible_previous_sources(history, user_id, selected, db):
     # An answer without sources ("not found") cites nothing: name those of the last answer that did.
     prior = next((message for message in reversed(history) if message.get("role") == "assistant"
                   and message.get("response_kind") != "social" and message.get("sources")), {})
-    sources = [source for source in prior.get("sources", []) if not selected or source["document_id"] == selected]
+    return await visible_sources(
+        [source for source in prior.get("sources", []) if not selected or source["document_id"] == selected], user_id, db)
+
+
+async def visible_sources(sources: list[dict], user_id: str, db: AsyncSession) -> list[dict]:
+    """The sources this account may still read: published reports, shared files and its own files that still exist."""
     ids = {source["document_id"] for source in sources}
     library_ids = {ident for ident in ids if library.is_report(ident)}
     native_ids = ids - library_ids

@@ -2030,7 +2030,7 @@ async def rag_query(
                 if body not in seen_text:
                     seen_text.add(body)
                     unique.setdefault((row["document_id"], row["chunk_index"]), row)
-            results = list(unique.values())[:top_k]
+            results = page_index.shorten(list(unique.values()), top_k)
     research_checks = ""
     if analysis_request:
         use_local = bool((report_id or user_id) and library.DEFAULT.exists())
@@ -2172,7 +2172,8 @@ async def rag_query(
         earlier = await _previous_passages(history, user_id)
         research_flow.event("retrieved", lane="previous_answer", passages=[research_flow.identify(row) for row in earlier])
         known = {(row["document_id"], row["chunk_index"]) for row in earlier}
-        results = [*earlier, *(row for row in results if (row["document_id"], row["chunk_index"]) not in known)][:max(top_k, 8)]
+        results = page_index.shorten(
+            [*earlier, *(row for row in results if (row["document_id"], row["chunk_index"]) not in known)], max(top_k, 8))
         research_checks += (
             " The question continues the conversation: apply it to the figures already given, using the passages below."
             " When a calculation is requested, state both inputs with their markers, then the result."

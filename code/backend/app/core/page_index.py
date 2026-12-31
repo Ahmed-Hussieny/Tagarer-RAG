@@ -490,6 +490,11 @@ def merge(pages: list[dict], others: list[dict], limit: int) -> list[dict]:
     return unique
 
 
+def shorten(rows: list[dict], limit: int) -> list[dict]:
+    """The first `limit` rows, and after them the report copies `merge` put last, which have room of their own."""
+    return [*[row for row in rows if not row.get("copy_of")][:limit], *[row for row in rows if row.get("copy_of")][:3]]
+
+
 def contexts(question: str, rows: list[dict], *, budget: int, count_tokens, copies: int = 0) -> list[dict]:
     """Fit the best pages in the budget by keeping the passage around the evidence.
 
