@@ -661,8 +661,9 @@ def _percent_figures(text: str) -> set[str]:
 
 
 _NO_EVIDENCE = re.compile(
-    r"لم (?:أجد|يتوفر|تتوفر|يرد|ترد|يذكر|تذكر|أتمكن)|غير (?:متاح|متوفر|مذكور)|لا (?:أجد|تتوفر|يتوفر|توجد|يوجد|تتضمن|يتضمن|تذكر|يذكر)|"
-    r"couldn.t (?:find|verify)|not (?:available|stated|given|reported)|no (?:data|figure|evidence)",
+    r"لم (?:أجد|يتوفر|تتوفر|يرد|ترد|يذكر|تذكر|أتمكن)|غير (?:متاح|متوفر|مذكور)|لا (?:أجد|تتوفر|يتوفر|توجد|يوجد|تتضمن|يتضمن|تذكر|يذكر|تعرض|يعرض|تورد|يورد|أستطيع|يمكن)|"
+    r"couldn.t (?:find|verify)|cannot|can.t|"
+    r"not (?:available|stated|given|reported)|no (?:data|figure|evidence)",
     re.IGNORECASE,
 )
 
@@ -690,6 +691,7 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
     by_key = {(ctx.document_id, ctx.chunk_index): ctx for ctx in contexts}
     misplaced: set[str] = set()  # figures already found under the wrong year or column in this answer
     proven: list[str] = []  # figures this answer has already tied to a passage
+    shares: set[str] = set()  # the percentages among them
     # Years named by the passages this answer cites: an introductory line may repeat them.
     cited_years = {year for citation in extract_citations(attached, contexts)
                    for ctx in (by_key[(citation.document_id, citation.chunk_index)],)
@@ -713,6 +715,8 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
 
     def objection(part: str, claim: str, figures: set[str], citations: list[Citation]) -> str:
         """Why the figures of a sentence cannot stand, or an empty string."""
+        if _NO_EVIDENCE.search(claim) and figures <= requested_years:
+            return ""  # "the documents give no figure for 2024": the cited page cannot print the year it lacks
         percents = _percent_figures(claim)
         if figures & misplaced and not any(_ANY_YEAR.fullmatch(figure) for figure in figures):
             return f"it reuses {', '.join(sorted(figures & misplaced))}, which this answer gives for the wrong period"
@@ -724,7 +728,7 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
             if re.search(r"تراوح|ranges? (?:from|between)|varies between", claim, re.IGNORECASE):
                 return "it joins figures that may differ in unit, year or definition"
             missing = figures - set(proven) - requested_years
-            if not signed_figures(claim) and missing <= figure_check.derived(claim, missing, percents, proven, corrections):
+            if not signed_figures(claim) and missing <= figure_check.derived(claim, missing, percents, proven, corrections, shares):
                 return ""
             return "it states figures without a [Doc N] marker"
         printed, signed, printed_percents, passages = set(), set(), set(), []
@@ -744,7 +748,7 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
             printed |= requested_years  # "... مقارنة بعام 2019" beside a year the passage does print
         stated = [figure for figure in figures if figure in printed]
         calculated = figure_check.derived(claim, (figures - printed) | (percents - printed_percents),
-                                          percents, [*proven, *stated], corrections)
+                                          percents, [*proven, *stated], corrections, shares)
         if (figures - printed - calculated or signed_figures(claim) - signed
                 or percents - printed_percents - calculated or claim_evidence.conflicts(claim, passages)):
             absent = ", ".join(sorted(figures - printed - calculated))
@@ -784,6 +788,7 @@ def _check_claims(answer: str, query: str, contexts: list[Context], *, correctio
         if found:
             return figure_check.describe(found, "en")[0].rstrip(".")
         proven.extend(stated)
+        shares.update(percents & set(stated))
         return ""
 
     claims = []
@@ -841,6 +846,7 @@ def _without_offers(answer: str) -> str:
 
 def _review(answer: str, query: str, contexts: list[Context]) -> _Review:
     answer = resolve_citations(_without_offers(answer), query, contexts)
+    answer = figure_check.rounded_estimates(answer, set().union(*(_printed_figures(ctx.text) for ctx in contexts)))
     corrections: dict[str, str] = {}
     _check_claims(answer, query, contexts, corrections=corrections)
     for cut, rounded in corrections.items():
@@ -2144,7 +2150,8 @@ async def rag_query(
             if body and body not in seen_text:
                 seen_text.add(body)
                 unique.setdefault((row["document_id"], row["chunk_index"]), row)
-        results = page_index.shorten(list(unique.values()), top_k)
+        # A dated question keeps the ten pages every other question gets.
+        results = page_index.shorten(list(unique.values()), max(top_k, 10) if indexed_pages else top_k)
 
     if page_rows:
         research_checks += (
@@ -2178,6 +2185,7 @@ async def rag_query(
             " The question continues the conversation: apply it to the figures already given, using the passages below."
             " When a calculation is requested, state both inputs with their markers, then the result."
             " When a table is requested, give one line per figure: item, value, period, marker."
+            ' "The results" are all the figures of the earlier answers, not only the last ones.'
         )
 
     # Preserve multiple relevant pages without raising the overall context budget.

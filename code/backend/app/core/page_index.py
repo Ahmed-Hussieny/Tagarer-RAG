@@ -171,12 +171,25 @@ region|regions|المنطقة|المناطق
 united states|america|الولايات المتحدة|امريكا
 current account|الحساب الجاري|الميزان الجاري|ميزان المعاملات الجارية
 bank account|bank accounts|حساب بنكي|حساب مصرفي|حسابات بنكية|حسابات مصرفية
+volunteers|volunteering|المتطوعين|التطوع
+unrwa|الاونروا
+unicef|اليونيسف
+unesco|اليونسكو
+undp|برنامج الامم المتحدة الانمائي
+unhcr|مفوضية اللاجئين
+wfp|برنامج الاغذية العالمي
+iom|منظمة الهجرة
+imf|صندوق النقد الدولي
+world bank|البنك الدولي
+oecd|منظمة التعاون الاقتصادي والتنمية|منظمة التعاون والتنمية
+opec|اوبك
 """.strip().splitlines())
 FILLER = frozenset(stem(word) for word in norm("""
 كم ما ماذا هو هي هل من في على الى عن مع بين و او ان كان كانت بلغ بلغت يبلغ تبلغ وصل وصلت حسب وفق وفقا لدى خلال عام سنة لعام
 مقارنة مقابل نهاية بداية بنهاية ببداية قيمة عدد التي الذي هذا هذه ذلك بعد قبل احدث اخر الاحصائيات تقرير التقرير تقارير صادر عنه فيه لديك مرحبا كيف اين متى قارن اذكر احسب اكثر اقل اعلى ادنى اكبر حيث ترتيب ابرز
+اعد اعداد دراسة مدعومة مدعوما بالاحصائيات الرسمية رسمية منذ اطلاق تغير تغيرت يتغير تطور تطورت
 ثلاث ثلاثة اربع اربعة خمس خمسة عشر عشرة most least highest lowest largest top
-what was were is are the a an of in on at for to and or by from with how many much which did does do that this their its
+since study prepare supported official what was were is are the a an of in on at for to and or by from with how many much which did does do that this their its
 according latest report reports find give me tell number value between during as
 """).split())
 # "Inflation" alone means consumer prices; wholesale tables use the same words.
@@ -186,6 +199,7 @@ _CONTENTS = tuple(tuple(tokens(text)) for text in (
     "table of contents", "contents page"))
 _ORDINALS = (("first", "الاول"), ("second", "الثاني"), ("third", "الثالث"), ("fourth", "الرابع"))
 _QUARTER_WORD = re.compile(r"(?<!\w)q([1-4])(?!\w)")
+_SINCE = re.compile(r"(?:منذ|since)\s+(?:(?:عام|سنه|العام|the year)\s+)?((?:19|20)\d\d)")
 _LATEST = re.compile(r"احدث|اخر |الاخيره|latest|most recent")
 _NUMERIC_ASK = re.compile(r"(?<!\w)(?:كم|نسبه|معدل|حجم|متوسط|عدد|اجمالي|قيمه|how m|percent|share|rate|total)")
 _ISSUERS = re.compile(
@@ -232,9 +246,11 @@ class Query:
             else "quarter " + _ORDINALS[int(m[1]) - 1][0], norm(question))
         words = tokens(text)
         plain = text.replace("ة", "ه")
-        self.years = tuple(dict.fromkeys(_YEAR.findall(text)))
+        # "Since 2016" asks for the way up to today: the starting year alone must not decide.
+        since = set(_SINCE.findall(plain))
+        self.years = tuple(year for year in dict.fromkeys(_YEAR.findall(text)) if year not in since)
         self.consumer_prices = bool({_INFLATION, "inflation"} & set(words)) and not {_WHOLESALE, "wholesale"} & set(words)
-        self.latest = bool(_LATEST.search(plain))
+        self.latest = bool(since or _LATEST.search(plain))
         self.numeric = bool(self.years or _NUMERIC_ASK.search(plain))
         self.units: list[tuple[tuple[str, ...], ...]] = []
         index = 0

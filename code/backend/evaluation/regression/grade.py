@@ -3,6 +3,7 @@
 A reference figure somewhere in the text is not enough. It counts only in a clause about the period that was asked,
 in the right unit and with a source marker; an answer that says part of the request is missing is at most partial.
 """
+from decimal import ROUND_HALF_UP, Decimal
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -25,6 +26,10 @@ _MISSING = re.compile(
     r"(?:غير|ليست?|ليس) (?:متوف|متاح|مذكور|واضح|موجود|ظاهر)|(?:^|[\s،(])(?:و|ف)?(?:لا|لم) (?:توجد|يوجد|تتوف|يتوف|تتواف|تتضم|يتضم|تذكر|يذكر|تورد|يورد|ترد|يرد|تقدم|يقدم|تعرض|يعرض"
     r"|تعطي|يعطي|تحتوي|يوف|توف|يمكن|أستطيع|أجد|أتمكن|يتم|يسمح|تكفي)|not (?:available|given|stated|provided)|could not|cannot|do(?:es)? not (?:give|state|provide|include)",
     re.IGNORECASE)
+# "No single number is printed, but A + B = C": a complete answer when the asked figure is the one worked out.
+_NOT_PRINTED = re.compile(r"مباشر|صراح|صريح|directly|explicitly|single (?:number|figure)")
+_WORKED_OUT = re.compile(r"[=≈]|بجمع|بالجمع|باحتساب|الحساب|وبناء|يعادل|محسوب|calculat|adding|equals", re.IGNORECASE)
+_APPROXIMATE = re.compile(r"(?:نحو|حوالي|قرابة|تقريب|يقارب|about|approximately|around|roughly)", re.IGNORECASE)
 _SUM = re.compile(r"(?<![\d.,])(?<![+−–×*÷/] )(?<![+−–×*÷/])(\d[\d,]*(?:\.\d+)?)\s*(%?)\s*([+\-−–×x*÷/])\s*(\d[\d,]*(?:\.\d+)?)\s*(%?)\s*[=≈]\s*(?:نحو |حوالي |about )?(\d[\d,]*(?:\.\d+)?)")
 
 
@@ -33,13 +38,32 @@ def _plain(text):
     return re.sub(r"(?<![\d.,])(\d+),(\d{1,2})(?![\d,])", r"\1.\2", text)  # "593,4" on a page is 593.4
 
 
+def _rounded(form):
+    """The reference with one decimal less, when that still leaves a decimal and three digits: 164.56 -> 164.6.
+
+    So the error stays under half a unit of the last digit shown. 46.1 -> 46, 99.7 -> 100 and 2.38 -> 2.4 do not qualify.
+    """
+    if re.fullmatch(r"\d+\.\d{2,}", form):
+        short = str(Decimal(form).quantize(Decimal(1).scaleb(1 - len(form.split(".")[1])), ROUND_HALF_UP))
+        return short if len(short.replace(".", "").lstrip("0")) >= 3 else None
+    return None
+
+
 def _places(fact, text):
-    """Where a figure is stated: as printed, or with more decimals that round to it (153.61 for 153.6)."""
+    """Where a figure is stated: as printed, with more decimals that round to it (153.61 for 153.6), or rounded once."""
     for form in map(_plain, fact.split("|")):
         more = r"\d*" if re.fullmatch(r"\d+\.\d+", form) else ""
         for match in re.finditer(rf"(?<![\d.]){re.escape(form[:-1] if more else form)}{'[0-9]' + more if more else ''}(?![\d]|\.\d)", text):
             if not more or round(float(match[0]) + 1e-9, len(form.split(".")[1])) == float(form):
                 yield match
+        if (short := _rounded(form)):
+            yield from re.finditer(rf"(?<![\d.]){re.escape(short)}(?![\d]|\.\d)", text)
+        if re.fullmatch(r"\d{7,}", form):  # 12,496,629 written as "12.5 million"
+            for match in re.finditer(r"(?<![\d.])(\d+\.\d+)(?= ?(مليون|مليار|million|billion))", text):
+                scale = 10 ** (9 if match[2] in ("مليار", "billion") else 6)
+                places = len(match[1].split(".")[1])
+                if len(match[1]) > 3 and (Decimal(form) / scale).quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP) == Decimal(match[1]):
+                    yield match
 
 
 def has(fact, text):
@@ -120,7 +144,10 @@ def grade(case, answer, sources=None):
     if all(facts) and all(said) and not tags:
         if case["answerable"] == "partial":
             return "partial", ["library_gap"]  # the best answer this library allows, and still not a complete one
-        if not case.get("may_note_gap") and any(_MISSING.search(part) and not re.search("أخرى|another|other|^\\s*(?:إذا كنت تقصد|if you mean)", part, re.IGNORECASE) for part in re.split(r"(?<=[.؟!])\s", text)):
+        if case.get("estimate") and has(case["estimate"], body) and not _APPROXIMATE.search(body):
+            return "partial", ["false_precision"]  # a count from a rounded share, given as if it were counted
+        derived = bool(_WORKED_OUT.search(body))
+        if not case.get("may_note_gap") and any(_MISSING.search(part) and not (derived and _NOT_PRINTED.search(part)) and not re.search("أخرى|another|other|^\\s*(?:إذا كنت تقصد|if you mean)", part, re.IGNORECASE) for part in re.split(r"(?<=[.؟!])\s", text)):
             return "partial", ["says_incomplete"]
         return "correct", tags
     if any(has(fact, body) for fact in [*case["need"], *case["partial"]]) or (said and any(said) and not case["need"]):

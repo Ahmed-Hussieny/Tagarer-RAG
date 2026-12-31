@@ -17,7 +17,7 @@ _VISION = re.compile(r"(?:رؤية|رؤيه|Vision)(?:\s+(?:المملكة|ال�
 _GROUPED = re.compile(r"\d{1,3}(?:[,٬]\d{3})+")  # "2,022" in a table is an amount, not a year
 _YEAR_WORD = re.compile(r"(?<![\d.,])(?:19|20)\d{2}(?![\d.,]\d|\d)")
 _CALCULATION = re.compile(
-    r"[÷/×≈]|نسب|فرق|فارق|زياد|زاد|ارتف|نمو|نما|انخف|تراجع|نقص|تغير|يعادل|تعادل|يمثل|تمثل|يشكل|تشكل|حصه|ضعف|اضعاف|اجمال|مجموع|"
+    r"[÷/×≈]|نسب|فرق|فارق|زياد|زاد|ارتف|نمو|نما|انخف|تراجع|نقص|تغير|يعادل|تعادل|يساو|تساو|محسوب|يمثل|تمثل|يشكل|تشكل|حصه|ضعف|اضعاف|اجمال|مجموع|"
     r"share|ratio|percent|difference|increase|rose|grew|growth|decrease|decline|fell|change|total|sum|times|represent"
 )
 _SUM = re.compile(r"اجمال|مجموع|total|sum|combined")
@@ -189,6 +189,41 @@ def member_only(figure: str, claim: str, passages: list[tuple[str, str]], read) 
     return member
 
 
+_LONG_NUMBER = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:[,٬]\d{3}){2,}|\d{7,})(?![\d]|[.,]\d)")
+_SHARE = re.compile(r"(?<![\d.,])(\d{1,2}(?:[.٫]\d+)?)\s*[%٪]")
+_ABOUT = re.compile(r"(?:نحو|حوالي|قرابة|يقارب|تقريبا|تقريبًا|about|approximately|around|roughly)\s*$", re.IGNORECASE)
+
+
+def rounded_estimates(answer: str, printed: set[str]) -> str:
+    """Write a count worked out from a rounded percentage as the estimate it is.
+
+    38.6% of 56,003,014 is known to about 28,000 people, so "21,617,162" claims digits nobody published: it becomes
+    "about 21.6 million", with as many digits as the percentage has. Counts that a passage prints are left alone.
+    """
+    arabic = bool(re.search("[ء-ي]", answer))
+    lines = []
+    for line in answer.split("\n"):
+        numbers = {match[0]: Decimal(re.sub(r"[,٬]", "", match[0])) for match in _LONG_NUMBER.finditer(line)}
+        shares = [(Decimal(match[1].replace("٫", ".")), len(re.sub(r"\D", "", match[1]))) for match in _SHARE.finditer(line)]
+        for text, value in numbers.items():
+            if format(value, "f") in printed:
+                continue
+            for share, digits in shares:
+                margin = Decimal(1).scaleb(share.as_tuple().exponent) / 200
+                if digits > 1 and any(format(whole, "f") in printed and abs(value - whole * share / 100) <= whole * margin
+                                      for whole in numbers.values() if whole != value):
+                    size, word = (10**9, ("مليار", "billion")) if value >= 10**9 else (10**6, ("مليون", "million"))
+                    scaled = value / size
+                    places = max(0, digits - len(str(int(scaled))))
+                    short = f"{scaled.quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP)} {word[0 if arabic else 1]}"
+                    at = line.index(text)
+                    lead = "" if _ABOUT.search(line[:at]) else "نحو " if arabic else "about "
+                    line = f"{line[:at]}{lead}{short}{line[at + len(text):]}"
+                    break
+        lines.append(line)
+    return "\n".join(lines)
+
+
 _ADDITION = re.compile(r"\d[\d,٬]*(?:\.\d+)?(?:\s*\+\s*\d[\d,٬]*(?:\.\d+)?)+")
 
 
@@ -203,7 +238,7 @@ def written_sums(claim: str, operands: list[str]) -> set[Decimal]:
 
 
 def derived(claim: str, missing: set[str], percents: set[str], operands: list[str],
-            corrections: dict[str, str] | None = None) -> set[str]:
+            corrections: dict[str, str] | None = None, shares: set[str] = frozenset()) -> set[str]:
     """Figures of the claim that follow by one arithmetic step from already verified operands.
 
     A share cut off instead of rounded (74.8 for 74.885) is accepted only when the caller
@@ -239,7 +274,7 @@ def derived(claim: str, missing: set[str], percents: set[str], operands: list[st
             results.append(sum(values))
         if figure not in percents and _digits(figure) > 2:  # "38.6% of 56,003,014 is 21.6 million", both stated
             stated = [value for value in values if format(value, "f") in operands and _digits(format(value, "f")) > 1]
-            results += [share * whole / 100 / scale for share in stated if format(share, "f") in percents
+            results += [share * whole / 100 / scale for share in stated if format(share, "f") in percents | shares
                         for whole in stated if whole > 1000 for scale in (1, 10 ** 3, 10 ** 6, 10 ** 9)]
         if any(abs(result - target) <= unit / 2 for result in results):
             found.add(figure)

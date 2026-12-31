@@ -223,7 +223,7 @@ def test_a_shorter_list_keeps_the_report_copies_that_follow_the_pages():
 
 
 async def test_report_copies_reach_the_model_when_a_question_is_split_by_year(index, monkeypatch):
-    """The whole route: a question about two years keeps eight pages, and the copies behind them."""
+    """The whole route: a question about two years keeps ten pages, and the copies behind them."""
     publish("s.txt", "تقرير السكان", [(1, "عدد السكان في المملكة 2024 و2030 بلغ 35 مليون")])
     page_index.build()
     pages = [dict(document_id=f"p{n}", chunk_index=n, source_page=n, document_title="تقرير", score=1.0, retrieval_score=1.0,
@@ -250,4 +250,4 @@ async def test_report_copies_reach_the_model_when_a_question_is_split_by_year(in
     monkeypatch.setattr(rag.page_index, "search", lambda *a, **k: list(pages))
     monkeypatch.setattr(rag.page_index, "merge", lambda *a, **k: [*pages, copy])
     await rag.rag_query("إذا استمر معدل نمو السكان المسجل عام 2024، فكم سيبلغ عدد سكان المملكة عام 2030؟", top_k=8, user_id="u")
-    assert seen["rows"][-1] == "copy" and len(seen["rows"]) == 9
+    assert seen["rows"][-1] == "copy" and len(seen["rows"]) == 11

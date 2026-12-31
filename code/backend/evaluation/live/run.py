@@ -178,6 +178,7 @@ async def main(options, earlier, out=print):
     from app.core.config import settings
 
     sys.path.insert(0, str(HERE.parent / "regression"))
+    from evidence import status as evidence_status
     from grade import VERSION as GRADER, grade
     index = (build_info.describe()["page_index"] or {}).get("revision")
 
@@ -252,6 +253,8 @@ async def main(options, earlier, out=print):
                          sources=[[s.get("document_title"), s.get("page", s.get("source_page"))] for s in sources],
                          contexts=[[c.document_title, c.source_page] for c in contexts],
                          evidence_in_context=reached(case, contexts, sources, calls),
+                         evidence=evidence_status(case, [(c.document_title, c.source_page, c.text) for c in contexts] if calls else
+                                                  [(s.get("document_title"), s.get("page", s.get("source_page")), str(s.get("snippet") or "")) for s in sources]),
                          path="model" if calls else "direct", need=case["need"], code=build_info.code(), grader=GRADER, index=index))
                 print(f"{number}/{len(chosen)} {case['id']} {outcome} USD {meter.spent:.4f}", file=sys.stderr)
             if meter.stopped:

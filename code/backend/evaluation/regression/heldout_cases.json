@@ -11,7 +11,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "حصاد الإنجازات لمكتسبات المواطنة الاقتصادية الخليجية لدول مجلس التعاون لعام 2024م",
+    59
+   ]
+  ]
  },
  {
   "id": "Q003",
@@ -25,7 +31,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "موجز الاقتصاد والاستثمار السعودي الربع الأول لعام 2023م (انجليزي)",
+    6
+   ]
+  ]
  },
  {
   "id": "Q007",
@@ -39,7 +51,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "ملامح وآفاق الأداء الاقتصادي لمجلس التعاون لدول الخليج العربية لعام 2016م",
+    40
+   ]
+  ]
  },
  {
   "id": "Q008",
@@ -54,7 +72,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير التطورات الاقتصادية خلال الربع الرابع لعام 2012م",
+    4
+   ]
+  ]
  },
  {
   "id": "Q009",
@@ -68,7 +92,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير التطورات الاقتصادية خلال الربع الأول لعام 2021م",
+    3
+   ]
+  ]
  },
  {
   "id": "Q012",
@@ -87,7 +117,13 @@
    }
   ],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "الناتج المحلي الإجمالي في مجلس التعاون للربع الرابع لعام 2021م",
+    10
+   ]
+  ]
  },
  {
   "id": "Q017",
@@ -101,7 +137,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لصندوق النقد العربي لعام 1998م",
+    51
+   ]
+  ]
  },
  {
   "id": "Q018",
@@ -116,7 +158,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير التضخم للربع الثالث لعام 2012م",
+    15
+   ]
+  ]
  },
  {
   "id": "Q019",
@@ -130,7 +178,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لصندوق النقد العربي لعام 2005م",
+    43
+   ]
+  ]
  },
  {
   "id": "Q023",
@@ -144,7 +198,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لصندوق النقد العربي لعام 1993م",
+    36
+   ]
+  ]
  },
  {
   "id": "Q024",
@@ -158,7 +218,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير التضخم للربع الثاني لعام 2013م",
+    5
+   ]
+  ]
  },
  {
   "id": "Q027",
@@ -172,7 +238,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لوزارة الموارد البشرية والتنمية الاجتماعية للعام 2020م",
+    42
+   ]
+  ]
  },
  {
   "id": "Q028",
@@ -187,7 +259,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "المنجزات الاستراتيجية لوزارة الموارد البشرية والتنمية الاجتماعية للربع الأول لعام 2021م",
+    6
+   ]
+  ]
  },
  {
   "id": "Q029",
@@ -201,7 +279,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير صندوق تنمية الموارد البشرية الربع الثاني لعام 2020م",
+    19
+   ]
+  ]
  },
  {
   "id": "Q032",
@@ -215,7 +299,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير توظيف الخريجين في سوق العمل السعودي لعام 2023م",
+    38
+   ]
+  ]
  },
  {
   "id": "Q033",
@@ -229,7 +319,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "ملامح سوق العمل في دول مجلس التعاون لدول الخليج العربية 2011 - 2014م",
+    15
+   ]
+  ]
  },
  {
   "id": "Q034",
@@ -243,7 +339,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير صندوق تنمية الموارد البشرية الربع الثالث لعام 2021م",
+    59
+   ]
+  ]
  },
  {
   "id": "Q038",
@@ -257,7 +359,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "توقعات سوق تقنيات الموارد البشرية لعام 2025م: ديناميكيات جديدة للعمل بين البشر والتقنية (انجليزي)",
+    4
+   ]
+  ]
  },
  {
   "id": "Q043",
@@ -271,7 +379,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التوسع الحضري في المملكة (رؤية عمرانية لقطاع الإسكان)",
+    13
+   ]
+  ]
  },
  {
   "id": "Q044",
@@ -285,7 +399,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "أبرز إنجازات وزارة البلديات والإسكان لعام 2023م",
+    9
+   ]
+  ]
  },
  {
   "id": "Q047",
@@ -299,7 +419,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لشركة الأندلس العقارية لعام 2019م",
+    37
+   ]
+  ]
  },
  {
   "id": "Q048",
@@ -313,7 +439,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تشجير المخطط: توجهات ESG التي تعيد تشكيل قطاع العقار (انجليزي)",
+    11
+   ]
+  ]
  },
  {
   "id": "Q049",
@@ -327,7 +459,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير التغيرات في القطاع العقاري بعد رؤية المملكة 2030م",
+    24
+   ]
+  ]
  },
  {
   "id": "Q052",
@@ -341,7 +479,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير الإحصائي السنوي - الإحصاءات السياحية لعام 2023م",
+    16
+   ]
+  ]
  },
  {
   "id": "Q053",
@@ -356,7 +500,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "السفر والسياحة في دول مجلس التعاون لدول الخليج العربية لعام 2017م",
+    9
+   ]
+  ]
  },
  {
   "id": "Q054",
@@ -371,7 +521,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير السياحة لعام 2020م",
+    19
+   ]
+  ]
  },
  {
   "id": "Q057",
@@ -385,7 +541,17 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "operands": [
+   "61.2",
+   "103.4"
+  ],
+  "reference": [
+   [
+    "السياحة والضيافة في المملكة العربية السعودية",
+    8
+   ]
+  ]
  },
  {
   "id": "Q058",
@@ -399,7 +565,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير المدن الربع الثاني - لعام 2023م (الهيئة العامة للترفيه)",
+    9
+   ]
+  ]
  },
  {
   "id": "Q059",
@@ -413,7 +585,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "الإحصاءات السياحة في المملكة العربية السعودية (التقرير الإحصائي السنوي) لعام 2022م",
+    25
+   ]
+  ]
  },
  {
   "id": "Q062",
@@ -427,7 +605,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "السفر والسياحة في دول مجلس التعاون لدول الخليج العربية لعام 2019م",
+    6
+   ]
+  ]
  },
  {
   "id": "Q063",
@@ -442,7 +626,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير عن السياحة الرقمية لعام 2023م",
+    17
+   ]
+  ]
  },
  {
   "id": "Q064",
@@ -456,7 +646,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "السفر والسياحة في دول مجلس التعاون لدول الخليج العربية لعام 2023م",
+    12
+   ]
+  ]
  },
  {
   "id": "Q067",
@@ -470,7 +666,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لمجلس الضمان الصحي (ضمان) لعام 2014م",
+    44
+   ]
+  ]
  },
  {
   "id": "Q069",
@@ -484,7 +686,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لتحول القطاع الصحي لعام 2024م",
+    65
+   ]
+  ]
  },
  {
   "id": "Q074",
@@ -498,7 +706,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لجمعية الكوثر الصحية الخيرية لعام 2018م",
+    10
+   ]
+  ]
  },
  {
   "id": "Q077",
@@ -512,7 +726,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لمجلس الضمان الصحي (ضمان) لعام 2010م",
+    48
+   ]
+  ]
  },
  {
   "id": "Q078",
@@ -525,8 +745,14 @@
   "partial": [],
   "say": [],
   "forbid": [],
-  "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "may_note_gap": true,
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لوكالة الجامعة للمشاريع للعام 1442هـ",
+    40
+   ]
+  ]
  },
  {
   "id": "Q079",
@@ -540,7 +766,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "مساعدات المملكة العربية السعودية في قطاع التعليم وبناء القدرات (إنسانية وتنموية) لعام 2020م",
+    7
+   ]
+  ]
  },
  {
   "id": "Q082",
@@ -555,7 +787,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "مهنة التعليم وقيمتها في نظر المعلمين وقادة المدارس",
+    10
+   ]
+  ]
  },
  {
   "id": "Q084",
@@ -569,7 +807,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لشركة تطوير التعليم القابضة لعام 2016م",
+    95
+   ]
+  ]
  },
  {
   "id": "Q092",
@@ -584,7 +828,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لهيئة السوق المالية لعام 2022م.",
+    119
+   ]
+  ]
  },
  {
   "id": "Q093",
@@ -598,7 +848,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لهيئة السوق المالية لعام 2018م",
+    66
+   ]
+  ]
  },
  {
   "id": "Q094",
@@ -612,7 +868,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": true,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير راصد الاقتصاد والاستثمار السعودي الربع الثالث لعام 2023م",
+    42
+   ]
+  ]
  },
  {
   "id": "Q097",
@@ -627,7 +889,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "إدارة الأصول: نظرة عامة على الصناديق العقارية المتداولة في المملكة العربية السعودية",
+    5
+   ]
+  ]
  },
  {
   "id": "Q099",
@@ -641,7 +909,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": true,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لشركة باتك للإستثمار والإعمال اللوجستية لعام 2021م",
+    93
+   ]
+  ]
  },
  {
   "id": "Q102",
@@ -655,7 +929,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لشركة الإنماء للاستثمار لعام 2021م",
+    5
+   ]
+  ]
  },
  {
   "id": "Q103",
@@ -671,7 +951,13 @@
   ],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير الاستثمار الجريء في المملكة العربية السعودية للنصف الأول لعام 2024م",
+    10
+   ]
+  ]
  },
  {
   "id": "Q104",
@@ -685,7 +971,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التوجهات الاستراتيجية للحكومة الرقمية",
+    16
+   ]
+  ]
  },
  {
   "id": "Q107",
@@ -699,7 +991,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير الربعي لأداء الميزانية العامة للدولة للربع الثالث لعام 2018م.",
+    17
+   ]
+  ]
  },
  {
   "id": "Q108",
@@ -713,7 +1011,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير الربعي لأداء الميزانية العامة للدولة للربع الثاني لعام 2023م.",
+    9
+   ]
+  ]
  },
  {
   "id": "Q109",
@@ -727,7 +1031,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير الربعي لأداء الميزانية العامة للدولة للربع الرابع لعام 2021م.",
+    11
+   ]
+  ]
  },
  {
   "id": "Q112",
@@ -742,7 +1052,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "سلسلة فرص قطاع التقنية المالية في السعودية: فرص حلول الهوية الرقمية ومعرفة العميل في المملكة العربية السعودية",
+    7
+   ]
+  ]
  },
  {
   "id": "Q113",
@@ -756,7 +1072,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لهيئة الحكومة الرقمية لعام 2022م",
+    28
+   ]
+  ]
  },
  {
   "id": "Q114",
@@ -770,7 +1092,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير مركز ريادة الأعمال الرقمية للربع الأول لعام 2024م",
+    6
+   ]
+  ]
  },
  {
   "id": "Q118",
@@ -784,7 +1112,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير تعداد السعودية للمساكن لعام 2022م",
+    3
+   ]
+  ]
  },
  {
   "id": "Q119",
@@ -798,7 +1132,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "المسنين في المملكة - تقرير خاص بمناسبة اليوم العالمي للمسنين لعام 2019م",
+    10
+   ]
+  ]
  },
  {
   "id": "Q122",
@@ -812,7 +1152,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير السكان لعام 2022م.",
+    5
+   ]
+  ]
  },
  {
   "id": "Q123",
@@ -826,7 +1172,18 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "estimate": "21,617,163",
+  "operands": [
+   "56,003,014",
+   "38.6"
+  ],
+  "reference": [
+   [
+    "الإحصاءات السكانية في دول مجلس التعاون لدول الخليج العربية لعام 2018م",
+    7
+   ]
+  ]
  },
  {
   "id": "Q124",
@@ -840,7 +1197,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "ملخص سنوي حول إحصاءات السكان في مجلس التعاون لدول الخليج العربية لعام 2023م",
+    15
+   ]
+  ]
  },
  {
   "id": "Q133",
@@ -855,7 +1218,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تقرير الاستدامة لشركة السعودية للصناعات الأساسية (سابك) لعام 2022م",
+    10
+   ]
+  ]
  },
  {
   "id": "Q137",
@@ -870,7 +1239,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": true,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي للشركة السعودية للصناعات الأساسية (سابك) لعام 2018م",
+    10
+   ]
+  ]
  },
  {
   "id": "Q143",
@@ -884,7 +1259,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تنبؤات كابسارك لأسواق النفط - الربع الرابع لعام 2022م",
+    22
+   ]
+  ]
  },
  {
   "id": "Q144",
@@ -898,7 +1279,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تمكين التحول: التغلب على العقبات في تطبيق احتجاز الكربون وتخزينه لتوليد الطاقة الكهربائية",
+    6
+   ]
+  ]
  },
  {
   "id": "Q147",
@@ -913,7 +1300,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "إحصاءات الطاقة في دول مجلس التعاون لدول الخليج العربية لعام 2018م",
+    5
+   ]
+  ]
  },
  {
   "id": "Q148",
@@ -928,7 +1321,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "تنبؤات كابسارك لأسواق النفط - الربع الثاني لعام 2022م",
+    24
+   ]
+  ]
  },
  {
   "id": "Q152",
@@ -942,7 +1341,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي للشركة السعودية للكهرباء لعام 2024م",
+    80
+   ]
+  ]
  },
  {
   "id": "Q153",
@@ -956,7 +1361,13 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لهيئة تنظيم المياه والكهرباء لعام 2022م",
+    39
+   ]
+  ]
  },
  {
   "id": "Q154",
@@ -970,6 +1381,12 @@
   "say": [],
   "forbid": [],
   "may_note_gap": false,
-  "verified_against": "extracted_text"
+  "verified_against": "extracted_text",
+  "reference": [
+   [
+    "التقرير السنوي لمدينة الملك عبدالله للطاقة الذرية والمتجددة لعام 2016م",
+    98
+   ]
+  ]
  }
 ]

@@ -9,6 +9,7 @@ import pytest
 HERE = Path(__file__).resolve().parents[1] / "evaluation" / "regression"
 sys.path.insert(0, str(HERE))
 import grade as grading  # noqa: E402
+import evidence  # noqa: E402
 import paired  # noqa: E402
 
 CASES = {key[1]: case for key, case in paired.references().items()}
@@ -136,3 +137,54 @@ def test_replay_gate_rejects_an_empty_comparison(tmp_path):
         (tmp_path / f"{name}.json").write_text(json.dumps(rows), "utf8")
     run = lambda *names: subprocess.run([sys.executable, str(HERE / "gate.py"), *(str(tmp_path / f"{n}.json") for n in names)], capture_output=True).returncode  # noqa: E731
     assert run("empty", "empty") and run("full", "empty") and run("empty", "full") and not run("full", "full")
+
+
+@pytest.mark.parametrize("reference, answer, counts", [
+    ("164.56", "164.6", True), ("164.56", "164.5", False), ("164.56", "165", False), ("46.1", "46", False), ("99.7", "100", False),
+    ("2.38", "2.4", False), ("153.6", "153.61", True), ("153.6", "153.7", False), ("12,496,629", "12.5 مليون", True),
+    ("12,496,629", "12.4 مليون", False), ("12,496,629", "12 مليون", False), ("4,843,800", "4,843,900", False),
+])
+def test_rounding_counts_only_within_the_last_digit_shown(reference, answer, counts):
+    assert grading.has(reference, f"بلغ {answer} في السنة") is counts
+
+
+def test_a_figure_worked_out_from_printed_ones_is_complete():
+    total = "لا يوجد رقم مباشر للإجمالي. المحلي 61.2 مليار ريال والوافد 103.4 مليار ريال في 2019 [1]. وبجمعهما يكون الإجمالي 164.6 مليار ريال في 2019 [1]."
+    assert verdict("Q057", total) == ("correct", [])
+    assert verdict("Q057", total.replace("164.6", "165.6"))[0] != "correct"
+    assert verdict("Q057", "لا تتوفر بيانات كاملة. بلغ الإنفاق 164.6 مليار ريال في 2019 [1].") == ("partial", ["says_incomplete"])
+
+
+def test_a_count_from_a_rounded_share_must_be_called_an_estimate():
+    answer = "الإناث 38.6% من 56,003,014 نسمة في 2018، أي {} نسمة [1]."
+    assert verdict("Q123", answer.format("نحو 21.6 مليون"))[0] == "correct"
+    assert verdict("Q123", answer.format("21,617,163")) == ("partial", ["false_precision"])
+
+
+def test_evidence_status_tells_the_reference_page_from_another_one():
+    case = CASES["Q057"]
+    title, page = case["reference"][0]
+    assert evidence.status(case, [(title, page, "الإنفاق 164.56 مليار ريال 2019")]) == "exact_reference"
+    assert evidence.status(case, [("تقرير آخر 2019", 3, "الإنفاق 164.56 مليار")]) == "verified_alternative"
+    assert evidence.status(case, [("تقرير", 3, "المحلي 61.2 مليار"), ("تقرير", 4, "الوافد 103.4 مليار")]) == "sufficient_derived"
+    assert evidence.status(case, [("تقرير", 3, "المحلي 61.2 مليار")]) == "partial"
+    assert evidence.status(case, [("تقرير", 3, "لا شيء")]) == "missing"
+    assert evidence.status(CASES["fu_compare_2024"], []) == "not_applicable"
+
+
+def test_library_inventory_only_reads(tmp_path):
+    import sqlite3
+    spec = importlib.util.spec_from_file_location("inventory", HERE.parent / "inventory" / "inventory.py")
+    inventory = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(inventory)
+    path = tmp_path / "reports.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE docs(id,title,source,year,published,pages)")
+        db.execute("CREATE TABLE passages(doc,page,part,body)")
+        db.execute("INSERT INTO docs VALUES('lib_aaaaaaaaaaaabb','تقرير التضخم للربع الرابع لعام 2024م','البنك المركزي السعودي','2024',1,1)")
+    library = inventory.connect(path)
+    lines = list(inventory.report(library, None, {"aaaaaaaaaaaa": "تقرير", "cccccccccccc": "تقرير غائب"}))
+    assert any(line.startswith("PRESENT") and "inflation report" in line for line in lines)
+    assert any(line.startswith("MISSING") and "population" in line for line in lines) and "  - تقرير غائب" in lines
+    with pytest.raises(sqlite3.OperationalError):
+        library.execute("DELETE FROM docs")

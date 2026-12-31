@@ -154,3 +154,45 @@ def test_a_written_addition_of_printed_figures_is_a_calculation():
     assert _ok(total.format("1,571,828"), "كم عدد الطلاب؟", page) == [False]
     assert _ok("الذكور: 817,072 = 291,502 + 469,164 + 49,502 + 6,904 [Doc 1].", "كم عدد الطلاب؟", page) == [True]
     assert _ok("المجموع 800,000 = 291,502 + 508,498 [Doc 1].", "كم عدد الطلاب؟", page) == [False]  # a term nobody printed
+
+
+def test_count_from_a_rounded_percentage_is_given_as_an_estimate():
+    page = _ctx("الإناث %38.6 الذكور %61.4 إجمالي عدد السكان في دول مجلس التعاون 56,003,014 نسمة 2018م")
+    question = "كم عدد الإناث في دول مجلس التعاون في 2018؟"
+    draft = "إجمالي السكان 56,003,014 نسمة ونسبة الإناث 38.6%؛ وبناءً على ذلك فإن عدد الإناث يساوي {} نسمة. [Doc 1]"
+    review = rag._review(draft.format("21,617,162"), question, [page])  # the model's own product is off by one
+    assert not review.rejected and "يساوي نحو 21.6 مليون نسمة" in review.answer and "56,003,014" in review.answer
+    assert rag._review(draft.format("21,900,000"), question, [page]).rejected
+    printed = _ctx("الإناث 38.6% من 56,003,014 نسمة، وعددهن 21,624,412 نسمة في 2018")
+    assert "21,624,412" in rag._review("عدد الإناث 21,624,412 من 56,003,014، أي 38.6% [Doc 1].", question, [printed]).answer
+    assert "about 21.6 million" in figure_check.rounded_estimates("38.6% of 56,003,014 is 21,617,163 people", {"56003014", "38.6"})
+
+
+def test_the_sentence_that_says_what_is_missing_survives_a_rejected_one():
+    page = _ctx("تعداد 2022: إجمالي السكان 32,175,224 نسمة، الإناث السعوديات 9,358,131")
+    answer = ("لا أستطيع مقارنة ذلك بعام 2024 من هذه الوثائق.\n\nعدد السعوديات 9,358,131 في 2022 [Doc 1].\n\n"
+              "بلغ عددهن 9,700,000 في 2023 [Doc 1].")
+    kept = rag._keep_supported_claims(answer, "قارن ذلك بعام 2024.", [page], "ar")
+    assert kept.startswith("لا أستطيع مقارنة ذلك") and "9,700,000" not in kept
+
+
+def test_wording_of_the_request_and_an_open_period_do_not_choose_the_pages():
+    study = page_index.Query("أعد دراسة عن فرص الاستثمار في الرعاية الصحية، مدعومة بالإحصائيات والتقارير الرسمية")
+    assert not {"دراس", "مدعوم", "رسم", "اعد"} & {form[0][0] for form in study.units}
+    since = page_index.Query("كيف تغيرت مشاركة المرأة منذ عام 2016؟")
+    assert since.latest and not since.years and page_index.Query("What changed since 2016?").latest
+    assert page_index.Query("ما التغير بين 2016 و2020؟").years == ("2016", "2020")
+
+
+def test_an_organisation_is_found_by_its_other_name():
+    units = page_index.Query("ما نسبة المشاريع التي نفذتها الأونروا؟").units
+    assert any(("unrwa",) in unit for unit in units)
+
+
+def test_saying_that_the_asked_year_is_missing_is_not_a_figure_to_verify():
+    page = _ctx("أهم النتائج: إجمالي السكان 32,175,224 نسمة، عام 2022")
+    answer = "لا أستطيع المقارنة بعام 2024 لأن الوثيقة لا تتضمن رقمًا لذلك العام. [Doc 1]\n\nبلغ السكان 32,175,224 نسمة عام 2022. [Doc 1]"
+    review = rag._review(answer, "قارن ذلك بعام 2024.", [page])
+    assert not review.rejected and "لا أستطيع المقارنة" in review.answer
+    assert rag._review("لا يمكن إغفال أن السكان بلغوا 35,300,000 عام 2024 [Doc 1].", "قارن ذلك بعام 2024.", [page]).rejected
+    assert rag._review("بلغ التعداد ذروته في 2024 [Doc 1].", "قارن ذلك بعام 2024.", [page]).rejected
