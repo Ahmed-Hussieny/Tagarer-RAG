@@ -490,8 +490,11 @@ def merge(pages: list[dict], others: list[dict], limit: int) -> list[dict]:
     return unique
 
 
-def contexts(question: str, rows: list[dict], *, budget: int, count_tokens) -> list[dict]:
+def contexts(question: str, rows: list[dict], *, budget: int, count_tokens, copies: int = 0) -> list[dict]:
     """Fit the best pages in the budget by keeping the passage around the evidence.
+
+    copies: tokens held back for the older report copies that `merge` puts last. Each page takes a share of what
+    is left, so without them the last rows were cut to a few lines whatever they held.
 
     Table rows stay whole and keep their header row, so a value is never separated
     from its column. Text is only selected, never rewritten.
@@ -500,12 +503,19 @@ def contexts(question: str, rows: list[dict], *, budget: int, count_tokens) -> l
     with library.database() as db:
         total = _open(db)
         weights = _weights(db, query, total) if total else [(1.0, 0)] * len(query.units)
+    ahead = [row for row in rows if not row.get("copy_of")] if copies else rows
+    behind = [row for row in rows if row.get("copy_of")] if copies else []
     output, left = [], budget
-    for index, row in enumerate(rows):
+    for index, row in enumerate([*ahead, *behind]):
+        if index == len(ahead):
+            left += copies
         overhead = 60 + count_tokens(str(row.get("document_title") or ""))
         # The first pages get the larger share; what they do not use moves down the list.
-        cap = max(int(left / min(len(rows) - index, 4)), 220) - overhead
+        waiting = len(rows if index >= len(ahead) else ahead) - index
+        cap = max(int(left / min(waiting, 4)), 220) - overhead
         if left < overhead + 120:
+            if index < len(ahead) and behind:
+                continue
             break
         text = row.get("text") or ""
         size = count_tokens(text)

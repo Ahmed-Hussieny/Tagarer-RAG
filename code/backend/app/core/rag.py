@@ -47,7 +47,7 @@ DEFAULT_MAX_CONTEXT_TOKENS = 3000
 # count_tokens() uses cl100k, which counts Arabic at about twice the o200k encoding of
 # current OpenAI models. 6000 here is close to 3000 billed tokens.
 PAGE_CONTEXT_TOKENS = 6000
-COPY_TOKENS = 1000  # room for older copies of the reports, so they do not shorten the pages
+COPY_TOKENS = 1500  # held back for older copies of the reports: they follow the pages and still need whole sentences
 SNIPPET_MAX_CHARS = 200
 
 # ---------------------------------------------------------------------------
@@ -2182,8 +2182,10 @@ async def rag_query(
     # Preserve multiple relevant pages without raising the overall context budget.
     budget = 6000 if top_k >= 12 or len(facets) > 1 else DEFAULT_MAX_CONTEXT_TOKENS
     if indexed_pages:
-        budget = max(budget, PAGE_CONTEXT_TOKENS + (COPY_TOKENS if any(row.get("copy_of") for row in results) else 0))
-        results = page_index.contexts(search_query, results, budget=budget, count_tokens=count_tokens)
+        budget = max(budget, PAGE_CONTEXT_TOKENS)
+        copies = COPY_TOKENS if any(row.get("copy_of") for row in results) else 0
+        results = page_index.contexts(search_query, results, budget=budget, count_tokens=count_tokens, copies=copies)
+        budget += copies
     elif page_rows:
         results = page_evidence.contexts(search_query, results, budget=budget,
                                          count_tokens=count_tokens, truncate=_truncate_to_tokens)

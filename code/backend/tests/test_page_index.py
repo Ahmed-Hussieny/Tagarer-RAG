@@ -200,3 +200,17 @@ async def test_private_only_text_search_never_scans_the_shared_corpus(monkeypatc
     monkeypatch.setattr(retrieval, "_own_documents", none)
     monkeypatch.setattr(retrieval, "async_session", lambda: pytest.fail("no query expected"))
     assert await retrieval._fts_leg("عدد السعودية", 5, None, "reader", own_only=True) == []
+
+
+def test_report_copies_after_the_pages_keep_room_for_the_sentence_with_the_figure(index):
+    filler = "تتناول هذه الفقرة أعمال الشركة ومشروعاتها وموظفيها دون أرقام محددة في السياق العام. " * 40
+    pages = [dict(document_id=f"p{n}", chunk_index=0, source_page=n, document_title="تقرير", text=filler) for n in range(10)]
+    copies = [dict(document_id=f"c{n}", chunk_index=0, source_page=n, document_title="تقرير", copy_of="x",
+                   text=filler[:900] + "بلغت نسبة السعودة في الشركة 94.5% عام 2021. " + filler[:900]) for n in range(3)]
+    question = "كم نسبة السعودة في الشركة عام 2021؟"
+    kept = page_index.contexts(question, pages + copies, budget=6000, copies=1500, count_tokens=rag.count_tokens)
+    alone = page_index.contexts(question, pages, budget=6000, count_tokens=rag.count_tokens)
+    assert [row["text"] for row in kept[:10]] == [row["text"] for row in alone]  # the pages lose nothing
+    assert [row["document_id"] for row in kept[10:]] == ["c0", "c1", "c2"]
+    assert all("94.5%" in row["text"] for row in kept[10:])
+    assert sum(rag.count_tokens(row["text"]) for row in kept) <= 7500
