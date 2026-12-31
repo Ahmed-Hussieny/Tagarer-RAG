@@ -126,7 +126,22 @@ def test_copies_of_reports_do_not_crowd_out_pages_but_private_files_keep_their_p
     pages = [dict(document_id="lib", source_page=n, chunk_index=n) for n in range(1, 11)]
     copies = [dict(document_id="lib", source_page=n, chunk_index=n, copy_of="x") for n in range(51, 60)]
     private = [dict(document_id="mine", source_page=None, chunk_index=n) for n in range(4)]
-    assert [row["source_page"] for row in page_index.merge(pages, copies, 10)] == [1, 2, 51, 3, 4, 52, 5, 6, 53, 7]
+    assert [row["source_page"] for row in page_index.merge(pages, copies, 10)] == [*range(1, 11), 51, 52, 53]
     mixed = page_index.merge(pages, [*copies, *private], 10)
-    assert [row["document_id"] for row in mixed].count("mine") == 3 and mixed[2]["document_id"] == "mine"
+    assert [row["document_id"] for row in mixed[:10]].count("mine") == 4 and mixed[2]["document_id"] == "mine"
     assert page_index.merge([], private, 10) == private
+
+
+def test_quarter_code_and_written_calculations():
+    page = _ctx("سجلت تدفقات الاستثمار الأجنبي المباشر ارتفاعا في الربع الأول من العام 2023م حيث بلغت حوالي 8.1 مليار ريال.", "راصد الربع الثاني لعام 2023م")
+    question = "How much were Saudi FDI inflows in Q1 2023?"
+    assert _ok("FDI inflows in Q1 2023 were about 8.1 billion riyals. [Doc 1]", question, page) == [True]
+    assert _ok("FDI inflows in Q3 2023 were about 8.1 billion riyals. [Doc 1]", question, page) == [False]
+    imports = _ctx("واردات المملكة من الولايات المتحدة مليون ريال: 21,580.2 في عام 2000 و52,769 في عام 2010")
+    said = "بلغت 52,769 مليون ريال في 2010 و21,580.2 مليون ريال في 2000 [Doc 1].\nأي أنها كانت أعلى بنحو {} مليون ريال (52,769 − 21,580.2) [Doc 1]."
+    assert _ok(said.format("31,188.8"), "كم الواردات من الولايات المتحدة؟", imports) == [True, True]
+    assert _ok(said.format("32,188.8"), "كم الواردات من الولايات المتحدة؟", imports) == [True, False]
+    women = _ctx("شكلت الإناث 38.6% من إجمالي السكان البالغ 56,003,014 نسمة في 2018")
+    said = "عدد الإناث نحو {} مليون، وذلك بحساب 38.6% من إجمالي السكان البالغ 56,003,014 نسمة [Doc 1]."
+    assert _ok(said.format("21.6"), "كم عدد الإناث؟", women) == [True]
+    assert _ok(said.format("22.6"), "كم عدد الإناث؟", women) == [False]

@@ -47,6 +47,7 @@ DEFAULT_MAX_CONTEXT_TOKENS = 3000
 # count_tokens() uses cl100k, which counts Arabic at about twice the o200k encoding of
 # current OpenAI models. 6000 here is close to 3000 billed tokens.
 PAGE_CONTEXT_TOKENS = 6000
+COPY_TOKENS = 1000  # room for older copies of the reports, so they do not shorten the pages
 SNIPPET_MAX_CHARS = 200
 
 # ---------------------------------------------------------------------------
@@ -2085,8 +2086,9 @@ async def rag_query(
             results = await search_txt(library.with_pages, results) or results
             native = [row for row in results if not library.is_report(row["document_id"]) or row.get("copy_of")]
             legacy = [row for row in results if library.is_report(row["document_id"]) and not row.get("copy_of")]
-            # More pages in the same token budget: each is cut to its relevant part.
-            results = page_index.merge(page_rows, [*native, *legacy[:2]], max(top_k, 14 if analysis_request else 10))
+            # Ten pages, each cut to its relevant part: with fourteen, the parts were too short for a comparison.
+            slots = top_k if top_k > 14 else 14 if analysis_request else 10
+            results = page_index.merge(page_rows, [*native, *legacy[:2]], slots)
     if not indexed_pages and user_id and use_hybrid and page_evidence.enabled() and library.DEFAULT.is_file():
         try:
             detail = {}
@@ -2180,7 +2182,7 @@ async def rag_query(
     # Preserve multiple relevant pages without raising the overall context budget.
     budget = 6000 if top_k >= 12 or len(facets) > 1 else DEFAULT_MAX_CONTEXT_TOKENS
     if indexed_pages:
-        budget = max(budget, PAGE_CONTEXT_TOKENS)
+        budget = max(budget, PAGE_CONTEXT_TOKENS + (COPY_TOKENS if any(row.get("copy_of") for row in results) else 0))
         results = page_index.contexts(search_query, results, budget=budget, count_tokens=count_tokens)
     elif page_rows:
         results = page_evidence.contexts(search_query, results, budget=budget,

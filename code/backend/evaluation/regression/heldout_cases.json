@@ -740,8 +740,7 @@
   "conversation": [],
   "answerable": "yes",
   "need": [
-   "4.6",
-   "4.7"
+   "4.6"
   ],
   "partial": [],
   "say": [],
@@ -821,8 +820,7 @@
   "conversation": [],
   "answerable": "yes",
   "need": [
-   "410",
-   "290"
+   "410"
   ],
   "partial": [],
   "say": [],

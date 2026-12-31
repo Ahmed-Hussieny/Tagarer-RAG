@@ -467,24 +467,27 @@ def scope_gap(question: str, result: dict) -> list[str]:
 def merge(pages: list[dict], others: list[dict], limit: int) -> list[dict]:
     """Two index pages, then alternate with other lanes so private uploads keep their place.
 
-    Older copies of the published reports search the same library as the index: three of them, one per two pages.
-    On 68 live questions, alternating them one by one had pushed out the needed page more often than it added one.
+    Older copies of the published reports search the same library as the index, so they never take a page's
+    place: the best three follow the pages, and the caller gives them room of their own.
     """
     copies = [row for row in others if row.get("copy_of")][:3]
     others = [row for row in others if not row.get("copy_of")]
     order, rest = list(pages[:2]), pages[2:]
-    while rest or others or copies:
-        order.extend(others[:1])
-        order.extend(copies[:1])
-        order.extend(rest[:1 if others else 2])
-        rest, others, copies = rest[1 if others else 2:], others[1:], copies[1:]
+    for index in range(max(len(rest), len(others))):
+        order.extend(others[index:index + 1])
+        order.extend(rest[index:index + 1])
     unique, seen = [], set()
-    for row in order:
-        key = (row["document_id"], row.get("source_page") or ("chunk", row["chunk_index"]))
-        if key not in seen:
-            seen.add(key)
-            unique.append(row)
-    return unique[:limit]
+
+    def add(rows, most):
+        for row in rows:
+            key = (row["document_id"], row.get("source_page") or ("chunk", row["chunk_index"]))
+            if key not in seen and len(unique) < most:
+                seen.add(key)
+                unique.append(row)
+
+    add(order, limit)
+    add(copies, limit + len(copies))
+    return unique
 
 
 def contexts(question: str, rows: list[dict], *, budget: int, count_tokens) -> list[dict]:

@@ -48,12 +48,20 @@ def _plain(text: str) -> str:
     return norm(text).replace("ة", "ه")
 
 
+_PARTS = (r"(?:ربع|نصف) الاول|first (?:quarter|half)", r"(?:ربع|نصف) الثاني|second (?:quarter|half)", r"ربع الثالث|third quarter",
+          r"ربع الرابع|fourth quarter")
+# "52,769 − 21,580.2" is a calculation even when the sentence has no word for it.
+_WRITTEN = re.compile(r"\d\s*%?\s*[−–+×÷*/]\s*\d|\d\s+-\s+\d")
+
+
 def spelled(text: str) -> set[str]:
     """Digits for the number words in a passage: 'سبع سنوات' supports '7 سنوات'."""
     plain = _plain(text)
     words = re.findall(r"[^\W\d_]+", plain)
     per = {value for pattern, value in _PER if re.search(pattern, plain)}
-    return per | {_WORDS[form] for word in words for form in (word, word[1:] if word[0] in "وبلف" else word) if form in _WORDS}
+    # "Q1" in an answer is the passage's "الربع الأول".
+    parts = {str(number) for number, pattern in enumerate(_PARTS, 1) if re.search(pattern, plain)}
+    return per | parts | {_WORDS[form] for word in words for form in (word, word[1:] if word[0] in "وبلف" else word) if form in _WORDS}
 
 
 def _decimal(figure: str) -> Decimal | None:
@@ -189,7 +197,7 @@ def derived(claim: str, missing: set[str], percents: set[str], operands: list[st
     collects corrections, and is then reported with its rounded value.
     """
     text = _plain(claim)
-    if not missing or not _CALCULATION.search(text):
+    if not missing or not (_CALCULATION.search(text) or _WRITTEN.search(claim)):
         return set()
     values = [value for figure in dict.fromkeys(operands) if not _YEAR.fullmatch(figure)
               and (value := _decimal(figure))][-_MAX_OPERANDS:]
@@ -212,6 +220,10 @@ def derived(claim: str, missing: set[str], percents: set[str], operands: list[st
                     results.append(a / b)
         if figure not in percents and _SUM.search(text) and len(values) > 2:
             results.append(sum(values))
+        if figure not in percents and _digits(figure) > 2:  # "38.6% of 56,003,014 is 21.6 million", both stated
+            stated = [value for value in values if format(value, "f") in operands and _digits(format(value, "f")) > 1]
+            results += [share * whole / 100 / scale for share in stated if format(share, "f") in percents
+                        for whole in stated if whole > 1000 for scale in (1, 10 ** 3, 10 ** 6, 10 ** 9)]
         if any(abs(result - target) <= unit / 2 for result in results):
             found.add(figure)
         elif corrections is not None and figure in percents and _digits(figure) > 1:
